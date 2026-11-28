@@ -38,6 +38,12 @@ target_compile_definitions(playground_model PUBLIC
     MOVING_ROBOT_PLAYGROUND_HEIGHT=${MOVING_ROBOT_PLAYGROUND_HEIGHT}
 )
 
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+add_library(lidar_model STATIC src/lidar.cpp)
+target_include_directories(lidar_model PUBLIC include)
+target_compile_features(lidar_model PUBLIC cxx_std_20)
+target_link_libraries(lidar_model PRIVATE OpenMP::OpenMP_CXX)
+
 add_executable(playground_node src/playground_node.cpp)
 target_link_libraries(playground_node PRIVATE
     playground_model rclcpp::rclcpp "${cpp_typesupport}"
