@@ -1,31 +1,32 @@
 # Simple Moving Robot
 
-A C++20 terminal simulation of a robot moving around a grid. Use the arrow keys to move the robot, and watch its position and trail in a separate terminal. The `moving_robot` package uses ROS 2 for communication and ncurses for terminal input and rendering.
+A C++20 terminal simulation of robots navigating a scrolling grid with randomly generated barriers. Drive a robot with the arrow keys, watch its position and trail in a separate terminal, or run a simulated 2D LiDAR to measure nearby obstacles. The `moving_robot` package uses ROS 2 for communication and ncurses for terminal input and rendering.
 
 ## Nodes
 
 | Executable | Role |
 | --- | --- |
-| `playground_node` | Owns the grid, registers robots, and processes queued moves every 20 ms. It publishes a grid snapshot when it processes a nonempty command queue. |
+| `playground_node` | Owns the grid, registers robots, processes queued moves every 20 ms, and scrolls the grid down once per second. It publishes snapshots after scrolling, deletions, or ticks with queued moves or expired trails. |
 | `robot_node` | Registers with the playground, waits for arrow keys, and publishes movement commands with its assigned robot ID. |
 | `renderer_node` | Subscribes to grid snapshots and redraws the terminal when a snapshot arrives. |
+| `lidar_node` | Tracks one robot in the latest grid snapshot and publishes scans on `/robot_<id>/scan`. |
 
-Registration uses the `/playground/register_robot` service. Movement commands use `/robot/move`, and grid snapshots use `/playground/grid`.
+Registration uses `/playground/register_robot`. Movement commands use `/robot/move`, removal requests use `/robot/delete`, and grid snapshots use `/playground/grid`. When a scrolling barrier ends a robot's round, the playground publishes the robot ID on `/playground/round_ended`.
 
 ## Build
 
 ### Requirements
 
 - **ROS 2**. Use Lyrical Luth on Ubuntu 26.04 LTS or Humble Hawksbill on Ubuntu 22.04 LTS.
-- **C++20**. Use a compiler that supports C++20. The project's CMake configuration selects this standard automatically.
-- CMake 3.20 or newer, `colcon`, the ROS 2 C++ and interface-generation tools, and the ncurses development headers (`libncurses-dev` on Ubuntu).
+- **C++20**. Use a compiler with C++20 and OpenMP support. The project's CMake configuration selects the standard automatically.
+- CMake 3.20 or newer, `colcon`, ROS 2 C++ and interface-generation tools, `sensor_msgs`, and the ncurses development headers (`libncurses-dev` on Ubuntu).
 
 ### Linux (Ubuntu 26.04 LTS)
 
 Install [ROS 2 Lyrical and its development tools](https://docs.ros.org/en/lyrical/Get-Started/Installation/Ubuntu-Install-Debs.html). Then run these commands from the repository root:
 
 ```bash
-sudo apt install libncurses-dev
+sudo apt install libncurses-dev ros-lyrical-sensor-msgs
 source /opt/ros/lyrical/setup.bash
 colcon build --paths . --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 ```
@@ -57,7 +58,8 @@ sudo dpkg -i "$ros_apt_deb"
 
 sudo apt update
 sudo apt install build-essential cmake python3-colcon-common-extensions \
-  ros-humble-ros-base ros-humble-rosidl-default-generators libncurses-dev
+  ros-humble-ros-base ros-humble-rosidl-default-generators ros-humble-sensor-msgs \
+  libncurses-dev
 ```
 
 #### Clone and build
@@ -87,7 +89,7 @@ Use [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install) with Ubuntu 2
 Open the Ubuntu terminal in WSL, install [ROS 2 Lyrical and its development tools](https://docs.ros.org/en/lyrical/Get-Started/Installation/Ubuntu-Install-Debs.html) there, and clone the repository inside the Ubuntu filesystem. From the repository root in the WSL terminal:
 
 ```bash
-sudo apt install libncurses-dev
+sudo apt install libncurses-dev ros-lyrical-sensor-msgs
 source /opt/ros/lyrical/setup.bash
 colcon build --paths . --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 ```
@@ -104,7 +106,33 @@ ros2 run moving_robot renderer_node
 ros2 run moving_robot robot_node
 ```
 
-Focus the `robot_node` terminal and press an arrow key. The renderer draws its first frame when it receives the first grid update. The robot is shown as `R` and its trail as `.`. Press `Q` or Escape to quit `robot_node`, and `Ctrl+C` to stop the other nodes.
+Focus the `robot_node` terminal and press an arrow key. The renderer draws its first frame when it receives the first grid update. It draws robots as `H`, barriers as `#`, and trails as `.`. A scroll that places a barrier in the robot's cell ends its round and prints `Round over.` in the robot terminal. Press `Q` or Escape to quit `robot_node`, and `Ctrl+C` to stop the other nodes.
+
+### Run the simulated LiDAR
+
+To find a robot's assigned ID, run `ros2 topic echo /robot/move moving_robot/msg/MoveCommand --once` in a sourced terminal, then press an arrow key in that robot's terminal. Use the `robot_id` from the command. For example, for robot `7`, start the scanner and inspect the output from separate sourced terminals:
+
+```bash
+ros2 run moving_robot lidar_node --ros-args -p robot_id:=7 -p ray_count:=36
+ros2 topic echo /robot_7/scan --qos-reliability best_effort
+```
+
+The scan is a `sensor_msgs/msg/LaserScan` with distances in meters and frame ID `robot_7/laser` for robot `7`. Publishing starts when a grid snapshot contains that robot and pauses when the robot is absent. Each timer tick uses the latest available snapshot, so consecutive scans can use the same grid.
+
+| Startup parameter | Default | Meaning |
+| --- | --- | --- |
+| `robot_id` | Required | Positive ID assigned by the playground. |
+| `ray_count` | `8` | Number of evenly spaced rays in one full turn. |
+| `range_cells` | `20` | Maximum ray distance in grid cells. |
+| `meters_per_cell` | `1.0` | Distance in meters represented by one grid cell. |
+| `scan_hz` | `100.0` | Requested scans per second. |
+| `worker_count` | `1` | OpenMP workers requested for the ray loop. |
+
+### Configure the playground
+
+The default grid is 100 × 100. Set `MOVING_ROBOT_PLAYGROUND_WIDTH` and `MOVING_ROBOT_PLAYGROUND_HEIGHT` as positive CMake cache values in `--cmake-args` when building. The playground node sets a one-second trail lifetime and a 5% per-cell barrier probability for new rows in its model construction.
+
+See [the design notes](docs/design.md) for coordinate conventions, scrolling, and scan behavior.
 
 ## License
 
