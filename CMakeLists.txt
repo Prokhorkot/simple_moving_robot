@@ -11,6 +11,8 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rcl_interfaces REQUIRED)
+find_package(sensor_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}_interfaces
@@ -38,6 +40,12 @@ target_compile_definitions(playground_model PUBLIC
     MOVING_ROBOT_PLAYGROUND_HEIGHT=${MOVING_ROBOT_PLAYGROUND_HEIGHT}
 )
 
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+add_library(lidar_model STATIC src/lidar.cpp)
+target_include_directories(lidar_model PUBLIC include)
+target_compile_features(lidar_model PUBLIC cxx_std_20)
+target_link_libraries(lidar_model PRIVATE OpenMP::OpenMP_CXX)
+
 add_executable(playground_node src/playground_node.cpp)
 target_link_libraries(playground_node PRIVATE
     playground_model rclcpp::rclcpp "${cpp_typesupport}"
@@ -54,6 +62,15 @@ target_include_directories(renderer_node PRIVATE include ${CURSES_INCLUDE_DIRS})
 target_compile_features(renderer_node PRIVATE cxx_std_20)
 target_link_libraries(renderer_node PRIVATE rclcpp::rclcpp "${cpp_typesupport}" ${CURSES_LIBRARIES})
 
-install(TARGETS playground_node robot_node renderer_node DESTINATION lib/${PROJECT_NAME})
+add_executable(lidar_node src/lidar_node.cpp)
+target_link_libraries(lidar_node PRIVATE
+    lidar_model
+    rclcpp::rclcpp
+    rcl_interfaces::rcl_interfaces__rosidl_generator_cpp
+    sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
+    "${cpp_typesupport}"
+)
+
+install(TARGETS playground_node robot_node renderer_node lidar_node DESTINATION lib/${PROJECT_NAME})
 
 ament_package()

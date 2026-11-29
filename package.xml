@@ -11,6 +11,8 @@
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
 
   <depend>rclcpp</depend>
+  <depend>rcl_interfaces</depend>
+  <depend>sensor_msgs</depend>
 
   <build_depend>libncurses-dev</build_depend>
   <exec_depend>libncurses</exec_depend>
