@@ -77,19 +77,7 @@ const std::vector<Lidar::RayPath>& Lidar::ray_paths() const noexcept {
     return ray_paths_;
 }
 
-std::vector<float> Lidar::scan(const PlaygroundSnapshot& snapshot, Position origin) const {
-    if (snapshot.width <= 0 || snapshot.height <= 0) {
-        throw std::invalid_argument("snapshot dimensions must be positive");
-    }
-    const std::size_t width = static_cast<std::size_t>(snapshot.width);
-    const std::size_t height = static_cast<std::size_t>(snapshot.height);
-    if (snapshot.cells.size() / width != height || snapshot.cells.size() % width != 0) {
-        throw std::invalid_argument("snapshot cell count does not match its dimensions");
-    }
-    if (origin.x < 0 || origin.x >= snapshot.width || origin.y < 0 || origin.y >= snapshot.height) {
-        throw std::invalid_argument("scan origin is outside the snapshot");
-    }
-
+std::vector<float> Lidar::scan(const ObsticleSnapshot& snapshot, Position origin) const {
     const std::size_t ray_count = static_cast<std::size_t>(config_.ray_count);
     std::vector<float> ranges(ray_count);
 
@@ -102,7 +90,7 @@ std::vector<float> Lidar::scan(const PlaygroundSnapshot& snapshot, Position orig
 }
 
 float Lidar::measure_ray(
-    const PlaygroundSnapshot& snapshot,
+    const ObsticleSnapshot& snapshot,
     Position origin,
     std::size_t ray_index
 ) const {
@@ -118,10 +106,8 @@ float Lidar::measure_ray(
             return static_cast<float>(distance * config_.meters_per_cell);
         }
 
-        const int x = origin.x + offset.x;
-        const int y = origin.y + offset.y;
-        const std::size_t index = static_cast<std::size_t>(y) * snapshot.width + x;
-        if (snapshot.cells[index].occupant) {
+        const Position cell{origin.x + offset.x, origin.y + offset.y};
+        if (snapshot.occupied[snapshot.index(cell)]) {
             return static_cast<float>(distance * config_.meters_per_cell);
         }
     }
