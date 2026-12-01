@@ -108,6 +108,9 @@ namespace {
                 const ObjectID id = playground_.register_robot(robot);
                 response->success = id != -1;
                 response->robot_id = id;
+                if (response->success) {
+                    publish_grid();
+                }
             }
 
             Playground<Width, Height> playground_{1, 0.05};
