@@ -47,7 +47,7 @@ namespace {
                     std::chrono::milliseconds{20},
                     std::bind(&PlaygroundNode::next_tick, this));
                 grid_scroll_timer_ = create_wall_timer(
-                    std::chrono::seconds{1},
+                    std::chrono::milliseconds{1000},
                     std::bind(&PlaygroundNode::move_grid, this));
             }
 

@@ -114,15 +114,6 @@ namespace {
             }
 
         private:
-            Robot robot_;
-            const WakePipe& wake_pipe_;
-            rclcpp::Client<RegisterRobot>::SharedPtr registration_client_;
-            rclcpp::Publisher<MoveCommand>::SharedPtr move_publisher_;
-            rclcpp::Publisher<DeleteRobot>::SharedPtr delete_publisher_;
-            rclcpp::Subscription<DeleteRobot>::SharedPtr round_ended_subscription_;
-            std::optional<std::int32_t> robot_id_;
-            std::atomic_bool round_ended_{false};
-
             explicit RobotNode(const WakePipe& wake_pipe, Position position)
                 : rclcpp::Node("robot"),
                   robot_{position},
@@ -192,6 +183,14 @@ namespace {
                 return true;
             }
 
+            Robot robot_;
+            const WakePipe& wake_pipe_;
+            rclcpp::Client<RegisterRobot>::SharedPtr registration_client_;
+            rclcpp::Publisher<MoveCommand>::SharedPtr move_publisher_;
+            rclcpp::Publisher<DeleteRobot>::SharedPtr delete_publisher_;
+            rclcpp::Subscription<DeleteRobot>::SharedPtr round_ended_subscription_;
+            std::optional<std::int32_t> robot_id_;
+            std::atomic_bool round_ended_{false};
     };
 
     void run_terminal(RobotNode& node, const WakePipe& wake_pipe, const std::atomic_bool& spin_finished) {
