@@ -226,7 +226,7 @@ void Playground<Width, Height>::lift_robots() {
 
 template <int Width, int Height>
 void Playground<Width, Height>::rotate_grid() {
-    top_row_ = (top_row_ + Height - 1) % Height;
+    bottom_row_ = (bottom_row_ + 1) % Height;
     insert_new_row();
 }
 
@@ -236,7 +236,7 @@ void Playground<Width, Height>::insert_new_row() {
     std::bernoulli_distribution place_barrier{barrier_probaility_};
 
     for (int x = 0; x < Width; ++x) {
-        Cell& cell = world_[index(x, 0)];
+        Cell& cell = world_[index(x, Height - 1)];
         cell = Cell{};
 
         if (place_barrier(generator)) {
@@ -330,6 +330,6 @@ bool Playground<Width, Height>::contains(int x, int y) const {
 
 template <int Width, int Height>
 std::size_t Playground<Width, Height>::index(int x, int y) const {
-    const std::size_t row = (top_row_ + static_cast<std::size_t>(y)) % Height;
+    const std::size_t row = (bottom_row_ + static_cast<std::size_t>(y)) % Height;
     return row * Width + static_cast<std::size_t>(x);
 }

@@ -1,6 +1,6 @@
 # Simple Moving Robot
 
-A C++20 terminal simulation of robots navigating a scrolling grid with randomly generated barriers. Drive a robot with the arrow keys, watch its position and trail in a separate terminal, or run a simulated 2D LiDAR to measure nearby obstacles. The `moving_robot` package uses ROS 2 for communication and ncurses for terminal input and rendering.
+A C++20 simulation of robots navigating a scrolling grid with randomly generated barriers. Drive a robot with the arrow keys, view the map in RViz2, or run a simulated 2D LiDAR to measure nearby obstacles. The `moving_robot` package uses ROS 2 for communication and ncurses for keyboard input.
 
 ## Nodes
 
@@ -8,10 +8,10 @@ A C++20 terminal simulation of robots navigating a scrolling grid with randomly 
 | --- | --- |
 | `playground_node` | Owns the grid, registers robots, processes queued moves every 20 ms, and scrolls the grid down once per second. It publishes snapshots after scrolling, deletions, or ticks with queued moves or expired trails. |
 | `robot_node` | Registers with the playground, waits for arrow keys, and publishes movement commands with its assigned robot ID. |
-| `renderer_node` | Subscribes to grid snapshots and redraws the terminal when a snapshot arrives. |
-| `lidar_node` | Tracks one robot in the latest grid snapshot and publishes scans on `/robot_<id>/scan`. |
+| `renderer_node` | **Deprecated.** Draws the legacy grid snapshot in a terminal. Use RViz2 for visualization. |
+| `lidar_node` | Uses the latest occupancy map and a timestamped robot transform to publish scans on `/robot_<id>/scan`. |
 
-Registration uses `/playground/register_robot`. Movement commands use `/robot/move`, removal requests use `/robot/delete`, and grid snapshots use `/playground/grid`. When a scrolling barrier ends a robot's round, the playground publishes the robot ID on `/playground/round_ended`.
+Registration uses `/playground/register_robot`. Movement commands use `/robot/move` and removal requests use `/robot/delete`. The playground publishes the RViz2 map on `/playground/occupancy_grid` and the legacy snapshot on `/playground/grid`. When a scrolling barrier ends a robot's round, the playground publishes the robot ID on `/playground/round_ended`.
 
 ## Build
 
@@ -19,14 +19,14 @@ Registration uses `/playground/register_robot`. Movement commands use `/robot/mo
 
 - **ROS 2**. Use Lyrical Luth on Ubuntu 26.04 LTS or Humble Hawksbill on Ubuntu 22.04 LTS.
 - **C++20**. Use a compiler with C++20 and OpenMP support. The project's CMake configuration selects the standard automatically.
-- CMake 3.20 or newer, `colcon`, ROS 2 C++ and interface-generation tools, `sensor_msgs`, and the ncurses development headers (`libncurses-dev` on Ubuntu).
+- CMake 3.20 or newer, `colcon`, ROS 2 C++ and interface-generation tools, `nav_msgs`, `sensor_msgs`, `tf2_ros`, and the ncurses development headers (`libncurses-dev` on Ubuntu).
 
 ### Linux (Ubuntu 26.04 LTS)
 
 Install [ROS 2 Lyrical and its development tools](https://docs.ros.org/en/lyrical/Get-Started/Installation/Ubuntu-Install-Debs.html). Then run these commands from the repository root:
 
 ```bash
-sudo apt install libncurses-dev ros-lyrical-sensor-msgs
+sudo apt install libncurses-dev ros-lyrical-nav-msgs ros-lyrical-sensor-msgs ros-lyrical-tf2-ros
 source /opt/ros/lyrical/setup.bash
 colcon build --paths . --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 ```
@@ -59,6 +59,7 @@ sudo dpkg -i "$ros_apt_deb"
 sudo apt update
 sudo apt install build-essential cmake python3-colcon-common-extensions \
   ros-humble-ros-base ros-humble-rosidl-default-generators ros-humble-sensor-msgs \
+  ros-humble-nav-msgs ros-humble-tf2-ros \
   libncurses-dev
 ```
 
@@ -89,7 +90,7 @@ Use [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install) with Ubuntu 2
 Open the Ubuntu terminal in WSL, install [ROS 2 Lyrical and its development tools](https://docs.ros.org/en/lyrical/Get-Started/Installation/Ubuntu-Install-Debs.html) there, and clone the repository inside the Ubuntu filesystem. From the repository root in the WSL terminal:
 
 ```bash
-sudo apt install libncurses-dev ros-lyrical-sensor-msgs
+sudo apt install libncurses-dev ros-lyrical-nav-msgs ros-lyrical-sensor-msgs ros-lyrical-tf2-ros
 source /opt/ros/lyrical/setup.bash
 colcon build --paths . --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 ```
@@ -98,39 +99,51 @@ Run the nodes from Ubuntu terminals inside WSL as well.
 
 ## Run
 
-From the repository root, source `install/setup.bash` in each of three terminals, or use the setup scripts above for a Humble build. Then run one command per terminal:
+From the repository root, source `install/setup.bash` in each terminal, or use the setup scripts above for a Humble build. Run one command per terminal:
 
 ```bash
 ros2 run moving_robot playground_node
-ros2 run moving_robot renderer_node
 ros2 run moving_robot robot_node
 ```
 
-Focus the `robot_node` terminal and press an arrow key. The renderer draws its first frame when it receives the first grid update. It draws robots as `H`, barriers as `#`, and trails as `.`. A scroll that places a barrier in the robot's cell ends its round and prints `Round over.` in the robot terminal. Press `Q` or Escape to quit `robot_node`, and `Ctrl+C` to stop the other nodes.
+Focus the `robot_node` terminal to drive with the arrow keys. Its prompt shows the assigned robot ID. A scroll that places a barrier in the robot's cell ends its round and prints `Round over.` in that terminal. Press `Q` or Escape to quit `robot_node`, and `Ctrl+C` to stop the other nodes.
+
+### View the playground in RViz2
+
+Install `ros-lyrical-rviz2` on Lyrical or `ros-humble-rviz2` on Humble if RViz2 is missing. In another sourced terminal, run `ros2 run rviz2 rviz2`.
+
+1. Set **Global Options → Fixed Frame** to `world`.
+2. Add a **Map** display and set its topic to `/playground/occupancy_grid`. Use **Reliable** reliability and **Transient Local** durability.
+3. Add a **TF** display to see robot frames. The map shows robots and barriers as occupied cells. Robot labels and trails in RViz2 are still pending.
+
+### Deprecated terminal renderer
+
+Run `ros2 run moving_robot renderer_node` in a sourced terminal if you still need the legacy view. It draws robots as `H`, barriers as `#`, and trails as `.`.
 
 ### Run the simulated LiDAR
 
-To find a robot's assigned ID, run `ros2 topic echo /robot/move moving_robot/msg/MoveCommand --once` in a sourced terminal, then press an arrow key in that robot's terminal. Use the `robot_id` from the command. For example, for robot `7`, start the scanner and inspect the output from separate sourced terminals:
+Use the robot ID shown in the `robot_node` prompt. For example, for robot `7`, start the scanner and inspect the output from separate sourced terminals:
 
 ```bash
 ros2 run moving_robot lidar_node --ros-args -p robot_id:=7 -p ray_count:=36
 ros2 topic echo /robot_7/scan --qos-reliability best_effort
 ```
 
-The scan is a `sensor_msgs/msg/LaserScan` with distances in meters and frame ID `robot_7/laser` for robot `7`. Publishing starts when a grid snapshot contains that robot and pauses when the robot is absent. Each timer tick uses the latest available snapshot, so consecutive scans can use the same grid.
+The scan is a `sensor_msgs/msg/LaserScan` with distances in meters and frame ID `robot_7/laser` for robot `7`. To view it in RViz2, add a **LaserScan** display, set its topic to `/robot_7/scan`, and use **Best Effort** reliability. The node uses the resolution and timestamp of the latest map on `/playground/occupancy_grid`. It waits up to 10 ms per tick for the robot transform at the map timestamp and skips the tick if the lookup fails.
 
 | Startup parameter | Default | Meaning |
 | --- | --- | --- |
 | `robot_id` | Required | Positive ID assigned by the playground. |
 | `ray_count` | `8` | Number of evenly spaced rays in one full turn. |
 | `range_cells` | `20` | Maximum ray distance in grid cells. |
-| `meters_per_cell` | `1.0` | Distance in meters represented by one grid cell. |
 | `scan_hz` | `100.0` | Requested scans per second. |
 | `worker_count` | `1` | OpenMP workers requested for the ray loop. |
 
 ### Configure the playground
 
 The default grid is 100 × 100. Set `MOVING_ROBOT_PLAYGROUND_WIDTH` and `MOVING_ROBOT_PLAYGROUND_HEIGHT` as positive CMake cache values in `--cmake-args` when building. The playground node sets a one-second trail lifetime and a 5% per-cell barrier probability for new rows in its model construction.
+
+The playground's `meters_per_cell` startup parameter sets the resolution for both visualization and LiDAR. It defaults to `1.0` meter per cell.
 
 See [the design notes](docs/design.md) for coordinate conventions, scrolling, and scan behavior.
 

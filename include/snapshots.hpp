@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "position.hpp"
@@ -30,16 +31,16 @@ struct PlaygroundSnapshot {
 struct ObsticleSnapshot {
     int width;
     int height;
-    std::vector<bool> occupied;
+    // The owner must keep these row-major cells alive while the view is in use.
+    std::span<const std::int8_t> cells;
 
-    std::size_t index(Position position) const noexcept {
-        return static_cast<std::size_t>(position.y) * width + position.x;
+    bool contains(Position position) const noexcept {
+        return position.x >= 0 && position.x < width && position.y >= 0 && position.y < height;
     }
 
-    Position invert_index(std::size_t cell_index) const noexcept {
-        return {
-            static_cast<int>(cell_index % width),
-            static_cast<int>(cell_index / width),
-        };
+    // The position must be within the grid.
+    bool is_occupied(Position position) const noexcept {
+        const auto index = static_cast<std::size_t>(position.y) * width + position.x;
+        return cells[index] > 0;
     }
 };

@@ -1,3 +1,4 @@
+# Grid coordinates start at the bottom-left, with x right and y up.
 int32 preferred_x
 int32 preferred_y
 ---

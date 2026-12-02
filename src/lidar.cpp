@@ -51,9 +51,6 @@ Lidar::Lidar(LidarConfig config): config_{config} {
         throw std::invalid_argument(
             "range_cells must be between 1 and " + std::to_string(max_range_cells));
     }
-    if (!std::isfinite(config_.meters_per_cell) || config_.meters_per_cell <= 0.0) {
-        throw std::invalid_argument("meters_per_cell must be finite and positive");
-    }
     if (config_.worker_count <= 0) {
         throw std::invalid_argument("worker_count must be positive");
     }
@@ -63,7 +60,7 @@ Lidar::Lidar(LidarConfig config): config_{config} {
         const double angle = 2.0 * std::numbers::pi * ray / config_.ray_count;
         const Position endpoint = round_ray_endpoint(
             config_.range_cells * std::cos(angle),
-            -config_.range_cells * std::sin(angle));
+            config_.range_cells * std::sin(angle));
 
         ray_paths_.push_back(trace_ray(endpoint));
     }
@@ -77,14 +74,14 @@ const std::vector<Lidar::RayPath>& Lidar::ray_paths() const noexcept {
     return ray_paths_;
 }
 
-std::vector<float> Lidar::scan(const ObsticleSnapshot& snapshot, Position origin) const {
+std::vector<float> Lidar::scan(const ObsticleSnapshot& snapshot, Position origin, double resolution) const {
     const std::size_t ray_count = static_cast<std::size_t>(config_.ray_count);
     std::vector<float> ranges(ray_count);
 
     const int workers = std::min(config_.worker_count, config_.ray_count);
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (std::size_t ray_index = 0; ray_index < ray_count; ++ray_index) {
-        ranges[ray_index] = measure_ray(snapshot, origin, ray_index);
+        ranges[ray_index] = measure_ray(snapshot, origin, ray_index, resolution);
     }
     return ranges;
 }
@@ -92,7 +89,8 @@ std::vector<float> Lidar::scan(const ObsticleSnapshot& snapshot, Position origin
 float Lidar::measure_ray(
     const ObsticleSnapshot& snapshot,
     Position origin,
-    std::size_t ray_index
+    std::size_t ray_index,
+    double resolution
 ) const {
     for (const Position& offset : ray_paths_[ray_index]) {
         const double distance = std::hypot(offset.x, offset.y);
@@ -100,15 +98,9 @@ float Lidar::measure_ray(
             break;
         }
 
-        const bool outside = offset.x < -origin.x || offset.x >= snapshot.width - origin.x ||
-                             offset.y < -origin.y || offset.y >= snapshot.height - origin.y;
-        if (outside) {
-            return static_cast<float>(distance * config_.meters_per_cell);
-        }
-
         const Position cell{origin.x + offset.x, origin.y + offset.y};
-        if (snapshot.occupied[snapshot.index(cell)]) {
-            return static_cast<float>(distance * config_.meters_per_cell);
+        if (!snapshot.contains(cell) || snapshot.is_occupied(cell)) {
+            return static_cast<float>(distance * resolution);
         }
     }
 

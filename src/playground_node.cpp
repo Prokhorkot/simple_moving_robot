@@ -1,15 +1,26 @@
 #include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
+#include "geometry_msgs/msg/transform_stamped.hpp"
 #include "moving_robot/msg/delete_robot.hpp"
 #include "moving_robot/msg/grid_cell.hpp"
 #include "moving_robot/msg/grid_snapshot.hpp"
 #include "moving_robot/msg/move_command.hpp"
 #include "moving_robot/srv/register_robot.hpp"
+#include "nav_msgs/msg/occupancy_grid.hpp"
+#include "rcl_interfaces/msg/parameter_descriptor.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "tf2_ros/static_transform_broadcaster.hpp"
+#include "tf2_ros/transform_broadcaster.hpp"
 
 #include "playground.hpp"
 #include "robot.hpp"
@@ -19,16 +30,32 @@ namespace {
     using GridCell = moving_robot::msg::GridCell;
     using GridSnapshot = moving_robot::msg::GridSnapshot;
     using MoveCommand = moving_robot::msg::MoveCommand;
+    using OccupancyGrid = nav_msgs::msg::OccupancyGrid;
     using RegisterRobot = moving_robot::srv::RegisterRobot;
+    using TransformStamped = geometry_msgs::msg::TransformStamped;
 
     static_assert(static_cast<std::uint8_t>(ObjectType::Unknown) == GridCell::TYPE_UNKNOWN);
     static_assert(static_cast<std::uint8_t>(ObjectType::Robot) == GridCell::TYPE_ROBOT);
     static_assert(static_cast<std::uint8_t>(ObjectType::Barrier) == GridCell::TYPE_BARRIER);
 
+    template <class Broadcaster>
+    Broadcaster make_broadcaster(rclcpp::Node& node) {
+        if constexpr (requires { typename Broadcaster::RequiredInterfaces; }) {
+            using Interfaces = typename Broadcaster::RequiredInterfaces;
+            return Broadcaster{Interfaces{node.get_node_parameters_interface(), node.get_node_topics_interface()}};
+        } else {
+            return Broadcaster{&node};
+        }
+    }
+
     template <int Width, int Height>
     class PlaygroundNode : public rclcpp::Node {
         public:
-            PlaygroundNode() : rclcpp::Node("playground") {
+            PlaygroundNode()
+                : rclcpp::Node("playground"),
+                  map_resolution_{read_map_resolution()},
+                  transform_broadcaster_{make_broadcaster<tf2_ros::TransformBroadcaster>(*this)},
+                  static_transform_broadcaster_{make_broadcaster<tf2_ros::StaticTransformBroadcaster>(*this)} {
                 using std::placeholders::_1;
                 using std::placeholders::_2;
 
@@ -42,6 +69,8 @@ namespace {
                     "robot/delete", 10,
                     std::bind(&PlaygroundNode::handle_delete, this, _1));
                 grid_publisher_ = create_publisher<GridSnapshot>("playground/grid", 10);
+                occupancy_grid_publisher_ = create_publisher<OccupancyGrid>(
+                    "/playground/occupancy_grid", rclcpp::QoS(1).reliable().transient_local());
                 round_ended_publisher_ = create_publisher<DeleteRobot>("/playground/round_ended", 10);
                 tick_timer_ = create_wall_timer(
                     std::chrono::milliseconds{20},
@@ -52,6 +81,21 @@ namespace {
             }
 
         private:
+            float read_map_resolution() {
+                rcl_interfaces::msg::ParameterDescriptor descriptor;
+                descriptor.read_only = true;
+                const double meters_per_cell = declare_parameter<double>("meters_per_cell", 1.0, descriptor);
+                if (!std::isfinite(meters_per_cell) || meters_per_cell <= 0.0 ||
+                    meters_per_cell > std::numeric_limits<float>::max()) {
+                    throw std::invalid_argument("meters_per_cell must be a finite, positive map resolution");
+                }
+                const auto resolution = static_cast<float>(meters_per_cell);
+                if (resolution == 0.0F) {
+                    throw std::invalid_argument("meters_per_cell is too small for the map resolution");
+                }
+                return resolution;
+            }
+
             void next_tick() {
                 if (playground_.next_tick()) {
                     publish_grid();
@@ -78,6 +122,7 @@ namespace {
 
             void publish_grid() {
                 const PlaygroundSnapshot snapshot = playground_.snapshot();
+                const rclcpp::Time stamp = now();
                 GridSnapshot message;
                 message.width = snapshot.width;
                 message.height = snapshot.height;
@@ -90,6 +135,58 @@ namespace {
                         cell.trail_robot_ids.begin(), cell.trail_robot_ids.end());
                 }
                 grid_publisher_->publish(message);
+                publish_map_and_robot_transforms(snapshot, stamp);
+            }
+
+            void publish_map_and_robot_transforms(const PlaygroundSnapshot& snapshot, const rclcpp::Time& stamp) {
+                OccupancyGrid message;
+                message.header.frame_id = "world";
+                message.header.stamp = stamp;
+                message.info.resolution = map_resolution_;
+                message.info.width = static_cast<std::uint32_t>(snapshot.width);
+                message.info.height = static_cast<std::uint32_t>(snapshot.height);
+                message.info.origin.orientation.w = 1.0;
+                message.data.reserve(snapshot.cells.size());
+
+                const auto width = static_cast<std::size_t>(snapshot.width);
+                const auto height = static_cast<std::size_t>(snapshot.height);
+
+                std::vector<TransformStamped> robot_transforms;
+
+                for (std::size_t y = 0; y < height; ++y) {
+                    const std::size_t row = y * width;
+                    for (std::size_t x = 0; x < width; ++x) {
+                        const CellSnapshot& cell = snapshot.cells[row + x];
+                        message.data.push_back(cell.occupant ? 100 : 0);
+
+                        if (cell.occupant_type == ObjectType::Robot && cell.occupant) {
+                            auto& transform = robot_transforms.emplace_back();
+                            transform.header = message.header;
+                            transform.child_frame_id = robot_frame_prefix(*cell.occupant) + "/base_link";
+                            transform.transform.translation.x = (x + 0.5) * map_resolution_;
+                            transform.transform.translation.y = (y + 0.5) * map_resolution_;
+                            transform.transform.rotation.w = 1.0;
+                        }
+                    }
+                }
+                occupancy_grid_publisher_->publish(message);
+                if (!robot_transforms.empty()) {
+                    transform_broadcaster_.sendTransform(robot_transforms);
+                }
+            }
+
+            static std::string robot_frame_prefix(ObjectID id) {
+                return "robot_" + std::to_string(id);
+            }
+
+            void publish_laser_transform(ObjectID id) {
+                const std::string prefix = robot_frame_prefix(id);
+                TransformStamped transform;
+                transform.header.stamp = now();
+                transform.header.frame_id = prefix + "/base_link";
+                transform.child_frame_id = prefix + "/laser";
+                transform.transform.rotation.w = 1.0;
+                static_transform_broadcaster_.sendTransform(transform);
             }
 
             void handle_move(MoveCommand::ConstSharedPtr command) {
@@ -109,15 +206,20 @@ namespace {
                 response->success = id != -1;
                 response->robot_id = id;
                 if (response->success) {
+                    publish_laser_transform(id);
                     publish_grid();
                 }
             }
 
             Playground<Width, Height> playground_{1, 0.05};
+            const float map_resolution_;
+            tf2_ros::TransformBroadcaster transform_broadcaster_;
+            tf2_ros::StaticTransformBroadcaster static_transform_broadcaster_;
             rclcpp::Service<RegisterRobot>::SharedPtr register_service_;
             rclcpp::Subscription<MoveCommand>::SharedPtr move_subscription_;
             rclcpp::Subscription<DeleteRobot>::SharedPtr delete_subscription_;
             rclcpp::Publisher<GridSnapshot>::SharedPtr grid_publisher_;
+            rclcpp::Publisher<OccupancyGrid>::SharedPtr occupancy_grid_publisher_;
             rclcpp::TimerBase::SharedPtr tick_timer_;
             rclcpp::Publisher<DeleteRobot>::SharedPtr round_ended_publisher_;
             rclcpp::TimerBase::SharedPtr grid_scroll_timer_;
