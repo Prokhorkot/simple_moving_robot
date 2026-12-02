@@ -82,4 +82,11 @@ target_link_libraries(lidar_node PRIVATE
 
 install(TARGETS playground_node robot_node renderer_node lidar_node DESTINATION lib/${PROJECT_NAME})
 
+if(BUILD_TESTING)
+    enable_testing()
+    add_executable(lidar_dda_test tests/lidar_dda_test.cpp)
+    target_link_libraries(lidar_dda_test PRIVATE lidar_model)
+    add_test(NAME lidar_dda_test COMMAND lidar_dda_test)
+endif()
+
 ament_package()

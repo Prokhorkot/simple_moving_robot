@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -12,32 +11,44 @@
 namespace {
     constexpr int max_range_cells = std::numeric_limits<int>::max() / 4;
 
-    Position round_ray_endpoint(double x, double y) {
-        return {static_cast<int>(std::lround(x)), static_cast<int>(std::lround(y))};
+    bool same_crossing(double a, double b) {
+        constexpr double tolerance = 8.0 * std::numeric_limits<double>::epsilon();
+        return std::isfinite(a) && std::isfinite(b) && std::abs(a - b) <= tolerance * std::max(a, b);
     }
 
-    Lidar::RayPath trace_ray(Position endpoint) {
-        const int dx = std::abs(endpoint.x);
-        const int dy = -std::abs(endpoint.y);
+    Lidar::RayPath trace_ray(double angle, double range_cells) {
+        const double dx = std::cos(angle);
+        const double dy = std::sin(angle);
+        const int step_x = dx < 0.0 ? -1 : 1;
+        const int step_y = dy < 0.0 ? -1 : 1;
+        const double infinity = std::numeric_limits<double>::infinity();
+        const double delta_x = dx == 0.0 ? infinity : 1.0 / std::abs(dx);
+        const double delta_y = dy == 0.0 ? infinity : 1.0 / std::abs(dy);
 
-        const int sx = endpoint.x < 0 ? -1 : 1;
-        const int sy = endpoint.y < 0 ? -1 : 1;
-
-        int err = dx + dy;
+        // The sensor starts halfway to the first boundary on each axis.
+        double next_x = 0.5 * delta_x;
+        double next_y = 0.5 * delta_y;
         Position cell{0, 0};
         Lidar::RayPath path;
 
-        while (cell.x != endpoint.x || cell.y != endpoint.y) {
-            const int e2 = 2 * err;
-            if (e2 >= dy) {
-                err += dy;
-                cell.x += sx;
+        while (true) {
+            const double entry = std::min(next_x, next_y);
+            if (entry > range_cells && !same_crossing(entry, range_cells)) {
+                break;
             }
-            if (e2 <= dx) {
-                err += dx;
-                cell.y += sy;
+
+            const bool corner = same_crossing(next_x, next_y);
+            const bool cross_x = corner || next_x < next_y;
+            const bool cross_y = corner || next_y < next_x;
+            if (cross_x) {
+                cell.x += step_x;
+                next_x = (std::abs(cell.x) + 0.5) * delta_x;
             }
-            path.push_back(cell);
+            if (cross_y) {
+                cell.y += step_y;
+                next_y = (std::abs(cell.y) + 0.5) * delta_y;
+            }
+            path.push_back({cell, std::min(entry, range_cells)});
         }
         return path;
     }
@@ -58,11 +69,7 @@ Lidar::Lidar(LidarConfig config): config_{config} {
     ray_paths_.reserve(config_.ray_count);
     for (int ray = 0; ray < config_.ray_count; ++ray) {
         const double angle = 2.0 * std::numbers::pi * ray / config_.ray_count;
-        const Position endpoint = round_ray_endpoint(
-            config_.range_cells * std::cos(angle),
-            config_.range_cells * std::sin(angle));
-
-        ray_paths_.push_back(trace_ray(endpoint));
+        ray_paths_.push_back(trace_ray(angle, config_.range_cells));
     }
 }
 
@@ -92,15 +99,10 @@ float Lidar::measure_ray(
     std::size_t ray_index,
     double resolution
 ) const {
-    for (const Position& offset : ray_paths_[ray_index]) {
-        const double distance = std::hypot(offset.x, offset.y);
-        if (distance > config_.range_cells) {
-            break;
-        }
-
-        const Position cell{origin.x + offset.x, origin.y + offset.y};
+    for (const auto& step : ray_paths_[ray_index]) {
+        const Position cell{origin.x + step.offset.x, origin.y + step.offset.y};
         if (!snapshot.contains(cell) || snapshot.is_occupied(cell)) {
-            return static_cast<float>(distance * resolution);
+            return static_cast<float>(step.entry_distance_cells * resolution);
         }
     }
 

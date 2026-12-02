@@ -15,7 +15,12 @@ struct LidarConfig {
 
 class Lidar {
     public:
-        using RayPath = std::vector<Position>;
+        struct RayStep {
+            Position offset;
+            double entry_distance_cells;
+        };
+
+        using RayPath = std::vector<RayStep>;
 
         explicit Lidar(LidarConfig config = {});
         const LidarConfig& config() const noexcept;
