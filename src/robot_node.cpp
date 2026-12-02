@@ -1,6 +1,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cinttypes>
 #include <cstdio>
 #include <cstdint>
 #include <exception>
@@ -93,6 +94,10 @@ namespace {
                         }
                     });
                 return node;
+            }
+
+            std::int32_t robot_id() const {
+                return *robot_id_;
             }
 
             bool round_ended() const {
@@ -245,7 +250,7 @@ int main(int argc, char* argv[]) {
         auto node = RobotNode::create(wake_pipe);
         Terminal terminal;
         timeout(0);
-        mvaddstr(0, 0, "Press Q to exit");
+        mvprintw(0, 0, "Press Q to exit | Robot ID: %" PRId32, node->robot_id());
         refresh();
 
         bool spin_failed = false;

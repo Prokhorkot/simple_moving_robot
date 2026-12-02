@@ -10,9 +10,12 @@ if(NOT MOVING_ROBOT_PLAYGROUND_WIDTH MATCHES "^[1-9][0-9]*$" OR
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}_interfaces
@@ -49,6 +52,10 @@ target_link_libraries(lidar_model PRIVATE OpenMP::OpenMP_CXX)
 add_executable(playground_node src/playground_node.cpp)
 target_link_libraries(playground_node PRIVATE
     playground_model rclcpp::rclcpp "${cpp_typesupport}"
+    geometry_msgs::geometry_msgs__rosidl_generator_cpp
+    nav_msgs::nav_msgs__rosidl_typesupport_cpp
+    rcl_interfaces::rcl_interfaces__rosidl_generator_cpp
+    tf2_ros::tf2_ros
 )
 
 add_executable(robot_node src/robot_node.cpp)
@@ -65,10 +72,12 @@ target_link_libraries(renderer_node PRIVATE rclcpp::rclcpp "${cpp_typesupport}" 
 add_executable(lidar_node src/lidar_node.cpp)
 target_link_libraries(lidar_node PRIVATE
     lidar_model
+    geometry_msgs::geometry_msgs__rosidl_generator_cpp
+    nav_msgs::nav_msgs__rosidl_typesupport_cpp
     rclcpp::rclcpp
     rcl_interfaces::rcl_interfaces__rosidl_generator_cpp
     sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
-    "${cpp_typesupport}"
+    tf2_ros::tf2_ros
 )
 
 install(TARGETS playground_node robot_node renderer_node lidar_node DESTINATION lib/${PROJECT_NAME})

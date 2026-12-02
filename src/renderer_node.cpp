@@ -42,7 +42,7 @@ namespace {
                     output.trail_robot_ids.assign(
                         cell.trail_robot_ids.begin(), cell.trail_robot_ids.end());
                 }
-                renderer_.draw_frame(snapshot, "[Ctrl+C to quit]");
+                renderer_.draw_frame(snapshot, "[Deprecated: use RViz2 | Ctrl+C to quit]");
             }
 
             Renderer renderer_;

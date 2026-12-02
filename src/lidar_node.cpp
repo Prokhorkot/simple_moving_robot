@@ -5,39 +5,45 @@
 #include <cstdio>
 #include <exception>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <numbers>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
+#include "geometry_msgs/msg/transform_stamped.hpp"
+#include "nav_msgs/msg/occupancy_grid.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
+#include "tf2_ros/buffer.hpp"
+#include "tf2_ros/transform_listener.hpp"
 
 #include "lidar.hpp"
-#include "moving_robot/msg/grid_snapshot.hpp"
 #include "snapshots.hpp"
 
 namespace {
-    using GridSnapshot = moving_robot::msg::GridSnapshot;
     using LaserScan = sensor_msgs::msg::LaserScan;
+    using OccupancyGrid = nav_msgs::msg::OccupancyGrid;
 
     class LidarNode : public rclcpp::Node {
         public:
             LidarNode()
                 : rclcpp::Node("lidar"),
-                  robot_id_{read_robot_id()},
+                  robot_frame_prefix_{"robot_" + std::to_string(read_robot_id())},
+                  robot_base_frame_{robot_frame_prefix_ + "/base_link"},
                   scan_hz_{read_scan_hz()},
-                  lidar_{read_lidar_config()} {
+                  lidar_{read_lidar_config()},
+                  tf_buffer_{get_clock()},
+                  tf_listener_{tf_buffer_} {
                 grid_callback_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
                 rclcpp::SubscriptionOptions grid_options;
                 grid_options.callback_group = grid_callback_group_;
-                grid_subscription_ = create_subscription<GridSnapshot>(
-                    "playground/grid", 1,
-                    std::bind(&LidarNode::handle_grid_snapshot, this, std::placeholders::_1),
+                grid_subscription_ = create_subscription<OccupancyGrid>(
+                    "/playground/occupancy_grid", rclcpp::QoS(1).reliable().transient_local(),
+                    std::bind(&LidarNode::handle_map, this, std::placeholders::_1),
                     grid_options);
 
                 const double period_ns = 1.0e9 / scan_hz_;
@@ -45,7 +51,7 @@ namespace {
                 scan_time_ = std::chrono::duration<float>(period).count();
 
                 scan_publisher_ = create_publisher<LaserScan>(
-                    "/robot_" + std::to_string(robot_id_) + "/scan", rclcpp::SensorDataQoS());
+                    "/" + robot_frame_prefix_ + "/scan", rclcpp::SensorDataQoS());
                 scan_callback_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
                 scan_timer_ = create_wall_timer(
                     period,
@@ -54,78 +60,8 @@ namespace {
             }
 
         private:
-            struct ScanInput {
-                using ConstSharedPtr = std::shared_ptr<const ScanInput>;
-
-                ObsticleSnapshot snapshot;
-                Position robot_position;
-            };
-
-            void handle_grid_snapshot(GridSnapshot::ConstSharedPtr message) {
-                if (message->width <= 0 || message->height <= 0) {
-                    const std::lock_guard<std::mutex> lock(scan_input_mutex_);
-                    latest_scan_input_.reset();
-                    return;
-                }
-
-                const std::size_t width = static_cast<std::size_t>(message->width);
-                const std::size_t height = static_cast<std::size_t>(message->height);
-                const std::size_t cell_count = message->cells.size();
-                if (cell_count / width != height || cell_count % width != 0) {
-                    const std::lock_guard<std::mutex> lock(scan_input_mutex_);
-                    latest_scan_input_.reset();
-                    return;
-                }
-
-                ObsticleSnapshot snapshot{message->width, message->height, {}};
-                snapshot.occupied.reserve(cell_count);
-                std::optional<Position> robot_position;
-                for (std::size_t index = 0; index < cell_count; ++index) {
-                    const std::int32_t occupant_id = message->cells[index].occupant_id;
-                    snapshot.occupied.push_back(occupant_id != 0);
-                    if (occupant_id == robot_id_) {
-                        robot_position = snapshot.invert_index(index);
-                    }
-                }
-
-                if (!robot_position) {
-                    const std::lock_guard<std::mutex> lock(scan_input_mutex_);
-                    latest_scan_input_.reset();
-                    return;
-                }
-
-                ScanInput::ConstSharedPtr scan_input =
-                    std::make_shared<const ScanInput>(std::move(snapshot), *robot_position);
-                const std::lock_guard<std::mutex> lock(scan_input_mutex_);
-                latest_scan_input_ = std::move(scan_input);
-            }
-
-            void publish_scan() {
-                ScanInput::ConstSharedPtr scan_input;
-                {
-                    const std::lock_guard<std::mutex> lock(scan_input_mutex_);
-                    scan_input = latest_scan_input_;
-                }
-                if (!scan_input) {
-                    return;
-                }
-
-                LaserScan message;
-                message.header.stamp = now();
-                message.header.frame_id = "robot_" + std::to_string(robot_id_) + "/laser";
-
-                const LidarConfig& config = lidar_.config();
-                const double angle_increment = 2.0 * std::numbers::pi / config.ray_count;
-                message.angle_min = 0.0f;
-                message.angle_max = static_cast<float>(angle_increment * (config.ray_count - 1));
-                message.angle_increment = static_cast<float>(angle_increment);
-                message.time_increment = 0.0f;
-                message.scan_time = scan_time_;
-                message.range_min = static_cast<float>(config.meters_per_cell);
-                message.range_max = static_cast<float>(config.range_cells * config.meters_per_cell);
-                message.ranges = lidar_.scan(scan_input->snapshot, scan_input->robot_position);
-                scan_publisher_->publish(message);
-            }
+            void handle_map(OccupancyGrid::ConstSharedPtr map);
+            void publish_scan();
 
             template <typename T>
             T declare_startup_parameter(const std::string& name, T default_value) {
@@ -169,23 +105,92 @@ namespace {
                 return {
                     read_int_parameter("ray_count", defaults.ray_count),
                     read_int_parameter("range_cells", defaults.range_cells),
-                    declare_startup_parameter("meters_per_cell", defaults.meters_per_cell),
                     read_int_parameter("worker_count", defaults.worker_count),
                 };
             }
 
-            std::int32_t robot_id_;
+            const std::string robot_frame_prefix_;
+            const std::string robot_base_frame_;
             double scan_hz_;
             float scan_time_{};
             Lidar lidar_;
-            std::mutex scan_input_mutex_;
-            ScanInput::ConstSharedPtr latest_scan_input_;
+            std::mutex map_mutex_;
+            OccupancyGrid::ConstSharedPtr latest_map_;
+            tf2_ros::Buffer tf_buffer_;
+            tf2_ros::TransformListener tf_listener_;
             rclcpp::CallbackGroup::SharedPtr grid_callback_group_;
             rclcpp::CallbackGroup::SharedPtr scan_callback_group_;
-            rclcpp::Subscription<GridSnapshot>::SharedPtr grid_subscription_;
+            rclcpp::Subscription<OccupancyGrid>::SharedPtr grid_subscription_;
             rclcpp::Publisher<LaserScan>::SharedPtr scan_publisher_;
             rclcpp::TimerBase::SharedPtr scan_timer_;
     };
+
+    void LidarNode::handle_map(OccupancyGrid::ConstSharedPtr map) {
+        const auto width = static_cast<std::size_t>(map->info.width);
+        const auto height = static_cast<std::size_t>(map->info.height);
+        const auto cell_count = map->data.size();
+        const bool valid_grid = width > 0 && height > 0 &&
+            std::in_range<int>(width) && std::in_range<int>(height) &&
+            cell_count / width == height && cell_count % width == 0;
+
+        const auto& stamp = map->header.stamp;
+        const bool valid_header = map->header.frame_id == "world" &&
+            stamp.sec >= 0 && stamp.nanosec < 1'000'000'000 && (stamp.sec != 0 || stamp.nanosec != 0);
+
+        const double resolution = map->info.resolution;
+        const double max_range = resolution * lidar_.config().range_cells;
+        const bool valid_scale = resolution > 0.0 && max_range <= std::numeric_limits<float>::max();
+
+        const std::lock_guard<std::mutex> lock(map_mutex_);
+        latest_map_ = valid_grid && valid_header && valid_scale ? std::move(map) : nullptr;
+    }
+
+    void LidarNode::publish_scan() {
+        OccupancyGrid::ConstSharedPtr map;
+        {
+            const std::lock_guard<std::mutex> lock(map_mutex_);
+            map = latest_map_;
+        }
+        if (!map) {
+            return;
+        }
+
+        geometry_msgs::msg::TransformStamped pose;
+        try {
+            pose = tf_buffer_.lookupTransform("world", robot_base_frame_, rclcpp::Time{map->header.stamp},
+                rclcpp::Duration{std::chrono::milliseconds{10}});
+        } catch (const tf2::TransformException&) {
+            return;
+        }
+
+        const double resolution = map->info.resolution;
+        const auto& translation = pose.transform.translation;
+        const auto& origin = map->info.origin.position;
+        const double x = std::floor((translation.x - origin.x) / resolution);
+        const double y = std::floor((translation.y - origin.y) / resolution);
+        if (!(x >= 0 && x < map->info.width && y >= 0 && y < map->info.height)) {
+            return;
+        }
+        const Position robot_cell{static_cast<int>(x), static_cast<int>(y)};
+
+        LaserScan message;
+        message.header.stamp = map->header.stamp;
+        message.header.frame_id = robot_frame_prefix_ + "/laser";
+
+        const LidarConfig& config = lidar_.config();
+        const double angle_increment = 2.0 * std::numbers::pi / config.ray_count;
+        message.angle_min = 0.0f;
+        message.angle_max = static_cast<float>(angle_increment * (config.ray_count - 1));
+        message.angle_increment = static_cast<float>(angle_increment);
+        message.time_increment = 0.0f;
+        message.scan_time = scan_time_;
+        message.range_min = map->info.resolution;
+        message.range_max = static_cast<float>(config.range_cells * resolution);
+        const ObsticleSnapshot snapshot{
+            static_cast<int>(map->info.width), static_cast<int>(map->info.height), map->data};
+        message.ranges = lidar_.scan(snapshot, robot_cell, resolution);
+        scan_publisher_->publish(message);
+    }
 }
 
 int main(int argc, char* argv[]) {

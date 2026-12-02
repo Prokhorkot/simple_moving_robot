@@ -82,7 +82,7 @@ class Playground {
             static_cast<std::size_t>(Width) * static_cast<std::size_t>(Height);
         std::chrono::seconds trail_lifetime_;
         std::array<Cell, cell_count> world_{};
-        std::size_t top_row_ = 0;
+        std::size_t bottom_row_ = 0;
         double barrier_probaility_;
 
         std::unordered_map<ObjectID, Position> robot_positions_;
