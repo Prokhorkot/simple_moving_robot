@@ -184,7 +184,7 @@ namespace {
         message.angle_increment = static_cast<float>(angle_increment);
         message.time_increment = 0.0f;
         message.scan_time = scan_time_;
-        message.range_min = map->info.resolution;
+        message.range_min = 0.5F * map->info.resolution;
         message.range_max = static_cast<float>(config.range_cells * resolution);
         const ObsticleSnapshot snapshot{
             static_cast<int>(map->info.width), static_cast<int>(map->info.height), map->data};
