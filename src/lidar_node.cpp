@@ -175,7 +175,7 @@ namespace {
 
         LaserScan message;
         message.header.stamp = map->header.stamp;
-        message.header.frame_id = map->header.frame_id;
+        message.header.frame_id = robot_frame_prefix_ + "/laser";
 
         const LidarConfig& config = lidar_.config();
         const double angle_increment = 2.0 * std::numbers::pi / config.ray_count;
