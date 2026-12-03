@@ -2,14 +2,14 @@
 #include <exception>
 #include <memory>
 
-#include "lidar_node.hpp"
+#include "moving_robot/sensors/lidar_node.hpp"
 
 int main(int argc, char* argv[]) {
     int exit_code = 0;
     try {
         rclcpp::init(argc, argv);
 
-        auto node = std::make_shared<LidarNode>(rclcpp::NodeOptions{});
+        auto node = std::make_shared<moving_robot::sensors::LidarNode>(rclcpp::NodeOptions{});
         rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{}, 2);
         executor.add_node(node);
         executor.spin();

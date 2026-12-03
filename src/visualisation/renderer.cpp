@@ -4,6 +4,12 @@
 #include <cstddef>
 #include <ncurses.h>
 
+namespace moving_robot::visualisation {
+
+using common::CellSnapshot;
+using common::ObjectType;
+using common::PlaygroundSnapshot;
+
 void Renderer::draw_frame(
     const PlaygroundSnapshot& snapshot,
     const char* status
@@ -40,3 +46,5 @@ chtype Renderer::symbol_for(ObjectType type) {
         default: return '?';
     }
 }
+
+}  // namespace moving_robot::visualisation

@@ -31,26 +31,24 @@ rosidl_get_typesupport_target(cpp_typesupport ${PROJECT_NAME}_interfaces rosidl_
 
 set(CURSES_NEED_NCURSES TRUE)
 find_package(Curses REQUIRED)
+find_package(Threads REQUIRED)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 
-add_library(playground_model STATIC
-    src/position.cpp
-    src/robot.cpp
-    src/trail.cpp
-)
-target_include_directories(playground_model PUBLIC include PRIVATE ${CURSES_INCLUDE_DIRS})
-target_compile_features(playground_model PUBLIC cxx_std_20)
+add_library(common_model STATIC src/common/position.cpp)
+target_include_directories(common_model PUBLIC include)
+target_compile_features(common_model PUBLIC cxx_std_20)
+
+add_library(playground_model STATIC src/simulation/trail.cpp)
+target_link_libraries(playground_model PUBLIC common_model Threads::Threads)
 target_compile_definitions(playground_model PUBLIC
     MOVING_ROBOT_PLAYGROUND_WIDTH=${MOVING_ROBOT_PLAYGROUND_WIDTH}
     MOVING_ROBOT_PLAYGROUND_HEIGHT=${MOVING_ROBOT_PLAYGROUND_HEIGHT}
 )
 
-find_package(OpenMP REQUIRED COMPONENTS CXX)
-add_library(lidar_model STATIC src/lidar.cpp)
-target_include_directories(lidar_model PUBLIC include)
-target_compile_features(lidar_model PUBLIC cxx_std_20)
-target_link_libraries(lidar_model PRIVATE OpenMP::OpenMP_CXX)
+add_library(lidar_model STATIC src/sensors/lidar.cpp)
+target_link_libraries(lidar_model PUBLIC common_model PRIVATE OpenMP::OpenMP_CXX)
 
-add_executable(playground_node src/playground_node.cpp)
+add_executable(playground_node src/simulation/playground_node.cpp)
 target_link_libraries(playground_node PRIVATE
     playground_model rclcpp::rclcpp "${cpp_typesupport}"
     geometry_msgs::geometry_msgs__rosidl_generator_cpp
@@ -60,18 +58,7 @@ target_link_libraries(playground_node PRIVATE
     visualization_msgs::visualization_msgs__rosidl_typesupport_cpp
 )
 
-add_executable(robot_node src/robot_node.cpp)
-target_include_directories(robot_node PRIVATE ${CURSES_INCLUDE_DIRS})
-target_link_libraries(robot_node PRIVATE
-    playground_model lidar_node_lib rclcpp::rclcpp "${cpp_typesupport}" ${CURSES_LIBRARIES}
-)
-
-add_executable(renderer_node src/renderer_node.cpp src/renderer.cpp)
-target_include_directories(renderer_node PRIVATE include ${CURSES_INCLUDE_DIRS})
-target_compile_features(renderer_node PRIVATE cxx_std_20)
-target_link_libraries(renderer_node PRIVATE rclcpp::rclcpp "${cpp_typesupport}" ${CURSES_LIBRARIES})
-
-add_library(lidar_node_lib STATIC src/lidar_node.cpp)
+add_library(lidar_node_lib STATIC src/sensors/lidar_node.cpp)
 target_link_libraries(lidar_node_lib
     PUBLIC
         lidar_model
@@ -84,8 +71,18 @@ target_link_libraries(lidar_node_lib
         rcl_interfaces::rcl_interfaces__rosidl_generator_cpp
 )
 
-add_executable(lidar_node src/lidar_main.cpp)
+add_executable(lidar_node src/sensors/lidar_main.cpp)
 target_link_libraries(lidar_node PRIVATE lidar_node_lib)
+
+add_executable(robot_node src/control/robot_node.cpp src/control/robot.cpp src/control/wake_pipe.cpp)
+target_include_directories(robot_node PRIVATE ${CURSES_INCLUDE_DIRS})
+target_link_libraries(robot_node PRIVATE
+    common_model lidar_node_lib rclcpp::rclcpp "${cpp_typesupport}" Threads::Threads ${CURSES_LIBRARIES}
+)
+
+add_executable(renderer_node src/visualisation/renderer_node.cpp src/visualisation/renderer.cpp)
+target_include_directories(renderer_node PRIVATE src/control ${CURSES_INCLUDE_DIRS})
+target_link_libraries(renderer_node PRIVATE common_model rclcpp::rclcpp "${cpp_typesupport}" ${CURSES_LIBRARIES})
 
 install(TARGETS playground_node robot_node renderer_node lidar_node DESTINATION lib/${PROJECT_NAME})
 

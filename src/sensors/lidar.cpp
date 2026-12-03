@@ -1,5 +1,5 @@
-#include "lidar.hpp"
-#include "snapshots.hpp"
+#include "moving_robot/sensors/lidar.hpp"
+#include "moving_robot/common/snapshots.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,6 +7,11 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+
+namespace moving_robot::sensors {
+
+using common::ObsticleSnapshot;
+using common::Position;
 
 namespace {
     constexpr int max_range_cells = std::numeric_limits<int>::max() / 4;
@@ -108,3 +113,5 @@ float Lidar::measure_ray(
 
     return std::numeric_limits<float>::infinity();
 }
+
+}  // namespace moving_robot::sensors

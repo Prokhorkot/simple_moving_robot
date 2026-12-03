@@ -1,5 +1,5 @@
-#include "lidar.hpp"
-#include "snapshots.hpp"
+#include "moving_robot/sensors/lidar.hpp"
+#include "moving_robot/common/snapshots.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -11,6 +11,10 @@
 #include <vector>
 
 namespace {
+    using moving_robot::common::ObsticleSnapshot;
+    using moving_robot::common::Position;
+    using moving_robot::sensors::Lidar;
+
     struct Grid {
         Grid(int width, int height)
             : width{width}, height{height}, cells(static_cast<std::size_t>(width) * height) {}

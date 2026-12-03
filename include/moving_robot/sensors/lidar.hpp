@@ -3,9 +3,13 @@
 #include <cstddef>
 #include <vector>
 
-#include "position.hpp"
+#include "moving_robot/common/position.hpp"
 
+namespace moving_robot::common {
 struct ObsticleSnapshot;
+}
+
+namespace moving_robot::sensors {
 
 struct LidarConfig {
     int ray_count = 180;
@@ -16,7 +20,7 @@ struct LidarConfig {
 class Lidar {
     public:
         struct RayStep {
-            Position offset;
+            common::Position offset;
             double entry_distance_cells;
         };
 
@@ -27,12 +31,12 @@ class Lidar {
         const std::vector<RayPath>& ray_paths() const noexcept;
 
         // The snapshot and resolution must be valid, and the origin must be inside the grid.
-        std::vector<float> scan(const ObsticleSnapshot& snapshot, Position origin, double resolution) const;
+        std::vector<float> scan(const common::ObsticleSnapshot& snapshot, common::Position origin, double resolution) const;
 
     private:
         float measure_ray(
-            const ObsticleSnapshot& snapshot,
-            Position origin,
+            const common::ObsticleSnapshot& snapshot,
+            common::Position origin,
             std::size_t ray_index,
             double resolution
         ) const;
@@ -40,3 +44,5 @@ class Lidar {
         LidarConfig config_;
         std::vector<RayPath> ray_paths_;
 };
+
+}  // namespace moving_robot::sensors

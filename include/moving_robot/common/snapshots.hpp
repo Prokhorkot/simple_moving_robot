@@ -6,7 +6,9 @@
 #include <span>
 #include <vector>
 
-#include "position.hpp"
+#include "moving_robot/common/position.hpp"
+
+namespace moving_robot::common {
 
 using ObjectID = int;
 
@@ -44,3 +46,5 @@ struct ObsticleSnapshot {
         return cells[index] > 0;
     }
 };
+
+}  // namespace moving_robot::common

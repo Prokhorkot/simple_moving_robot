@@ -9,6 +9,11 @@
 #include "renderer.hpp"
 #include "terminal.hpp"
 
+namespace moving_robot::visualisation {
+
+using common::ObjectType;
+using common::PlaygroundSnapshot;
+
 namespace {
     using GridSnapshot = moving_robot::msg::GridSnapshot;
 
@@ -50,12 +55,14 @@ namespace {
     };
 }
 
+}  // namespace moving_robot::visualisation
+
 int main(int argc, char* argv[]) {
     rclcpp::init(argc, argv);
     int exit_code = 0;
     try {
-        const auto node = std::make_shared<RendererNode>();
-        Terminal terminal;
+        const auto node = std::make_shared<moving_robot::visualisation::RendererNode>();
+        moving_robot::control::Terminal terminal;
 
         if (has_colors()) {
             start_color();

@@ -2,7 +2,9 @@
 
 #include <string>
 
-#include "directions.hpp"
+#include "moving_robot/common/directions.hpp"
+
+namespace moving_robot::common {
 
 struct Position {
     int x;
@@ -13,3 +15,5 @@ struct Position {
 };
 
 std::string to_string(const Position& position);
+
+}  // namespace moving_robot::common

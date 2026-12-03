@@ -1,4 +1,6 @@
-#include "trail.hpp"
+#include "moving_robot/simulation/trail.hpp"
+
+namespace moving_robot::simulation {
 
 Trail::Trail(Clock::time_point departed_at): departed_at_{departed_at} {}
 
@@ -17,3 +19,5 @@ int Trail::age_seconds(Clock::time_point now, std::chrono::seconds lifetime) con
     return static_cast<int>(
         std::chrono::duration_cast<std::chrono::seconds>(now - departed_at_).count());
 }
+
+}  // namespace moving_robot::simulation

@@ -1,6 +1,8 @@
-#include "position.hpp"
+#include "moving_robot/common/position.hpp"
 
 #include <array>
+
+namespace moving_robot::common {
 
 std::string to_string(const Position& position) {
     return "(" + std::to_string(position.x) + ", "
@@ -22,3 +24,5 @@ Position Position::operator+(Directions direction) const {
     const Position offset = offsets.at(static_cast<int>(direction));
     return {x + offset.x, y + offset.y};
 }
+
+}  // namespace moving_robot::common
