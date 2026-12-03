@@ -19,14 +19,15 @@ Registration uses `/playground/register_robot`. Movement commands use `/robot/mo
 
 - **ROS 2**. Use Lyrical Luth on Ubuntu 26.04 LTS or Humble Hawksbill on Ubuntu 22.04 LTS.
 - **C++20**. Use a compiler with C++20 and OpenMP support. The project's CMake configuration selects the standard automatically.
-- CMake 3.20 or newer, `colcon`, ROS 2 C++ and interface-generation tools, `nav_msgs`, `sensor_msgs`, `tf2_ros`, and the ncurses development headers (`libncurses-dev` on Ubuntu).
+- CMake 3.20 or newer, `colcon`, ROS 2 C++ and interface-generation tools, `nav_msgs`, `sensor_msgs`, `tf2_ros`, `visualization_msgs`, and the ncurses development headers (`libncurses-dev` on Ubuntu).
 
 ### Linux (Ubuntu 26.04 LTS)
 
 Install [ROS 2 Lyrical and its development tools](https://docs.ros.org/en/lyrical/Get-Started/Installation/Ubuntu-Install-Debs.html). Then run these commands from the repository root:
 
 ```bash
-sudo apt install libncurses-dev ros-lyrical-nav-msgs ros-lyrical-sensor-msgs ros-lyrical-tf2-ros
+sudo apt install libncurses-dev ros-lyrical-nav-msgs ros-lyrical-sensor-msgs \
+  ros-lyrical-tf2-ros ros-lyrical-visualization-msgs
 source /opt/ros/lyrical/setup.bash
 colcon build --paths . --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 ```
@@ -59,7 +60,7 @@ sudo dpkg -i "$ros_apt_deb"
 sudo apt update
 sudo apt install build-essential cmake python3-colcon-common-extensions \
   ros-humble-ros-base ros-humble-rosidl-default-generators ros-humble-sensor-msgs \
-  ros-humble-nav-msgs ros-humble-tf2-ros \
+  ros-humble-nav-msgs ros-humble-tf2-ros ros-humble-visualization-msgs \
   libncurses-dev
 ```
 
@@ -90,7 +91,8 @@ Use [WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install) with Ubuntu 2
 Open the Ubuntu terminal in WSL, install [ROS 2 Lyrical and its development tools](https://docs.ros.org/en/lyrical/Get-Started/Installation/Ubuntu-Install-Debs.html) there, and clone the repository inside the Ubuntu filesystem. From the repository root in the WSL terminal:
 
 ```bash
-sudo apt install libncurses-dev ros-lyrical-nav-msgs ros-lyrical-sensor-msgs ros-lyrical-tf2-ros
+sudo apt install libncurses-dev ros-lyrical-nav-msgs ros-lyrical-sensor-msgs \
+  ros-lyrical-tf2-ros ros-lyrical-visualization-msgs
 source /opt/ros/lyrical/setup.bash
 colcon build --paths . --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 ```
@@ -110,11 +112,13 @@ Focus the `robot_node` terminal to drive with the arrow keys. Its prompt shows t
 
 ### View the playground in RViz2
 
-Install `ros-lyrical-rviz2` on Lyrical or `ros-humble-rviz2` on Humble if RViz2 is missing. In another sourced terminal, run `ros2 run rviz2 rviz2`.
+Install `ros-lyrical-rviz2` on Lyrical or `ros-humble-rviz2` on Humble if RViz2 is missing. From the repository root in another sourced terminal, open the saved configuration:
 
-1. Set **Global Options → Fixed Frame** to `world`.
-2. Add a **Map** display and set its topic to `/playground/occupancy_grid`. Use **Reliable** reliability and **Transient Local** durability.
-3. Add a **TF** display to see robot frames. The map shows robots and barriers as occupied cells. Robot labels and trails in RViz2 are still pending.
+```bash
+ros2 run rviz2 rviz2 -d default.rviz
+```
+
+The fixed frame is `world`. The **Map** display reads `/playground/occupancy_grid` and shows robots and barriers as occupied cells. The **Robot Positions** MarkerArray display reads `/playground/robot_markers` and shows a sphere and ID label for each robot. Toggle individual robots under **Namespaces** using `robot_<id>`. The markers use **Reliable** reliability and **Transient Local** durability and expire one second after their last refresh.
 
 ### Deprecated terminal renderer
 

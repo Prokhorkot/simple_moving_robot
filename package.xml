@@ -16,6 +16,7 @@
   <depend>rcl_interfaces</depend>
   <depend>sensor_msgs</depend>
   <depend>tf2_ros</depend>
+  <depend>visualization_msgs</depend>
 
   <build_depend>libncurses-dev</build_depend>
   <exec_depend>libncurses</exec_depend>
