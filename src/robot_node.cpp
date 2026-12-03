@@ -1,3 +1,4 @@
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -10,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 #include <thread>
 
@@ -23,6 +25,7 @@
 #include "moving_robot/srv/register_robot.hpp"
 #include "rclcpp/rclcpp.hpp"
 
+#include "lidar_node.hpp"
 #include "position.hpp"
 #include "robot.hpp"
 #include "terminal.hpp"
@@ -248,39 +251,69 @@ int main(int argc, char* argv[]) {
     try {
         WakePipe wake_pipe;
         auto node = RobotNode::create(wake_pipe);
-        Terminal terminal;
-        timeout(0);
-        mvprintw(0, 0, "Press Q to exit | Robot ID: %" PRId32, node->robot_id());
-        refresh();
-
-        bool spin_failed = false;
-        std::atomic_bool spin_finished{false};
-        std::thread ros_thread([node, &wake_pipe, &spin_failed, &spin_finished] {
-            try {
-                rclcpp::spin(node);
-            } catch (const std::exception&) {
-                spin_failed = rclcpp::ok();
-            }
-            spin_finished.store(true);
-            try {
-                wake_pipe.notify();
-            } catch (const std::exception&) {
-                spin_failed = true;
-            }
-        });
-
+        std::shared_ptr<LidarNode> lidar;
         try {
-            run_terminal(*node, wake_pipe, spin_finished);
+            const std::int32_t robot_id = node->robot_id();
+            rclcpp::NodeOptions lidar_options;
+            lidar_options.use_global_arguments(false);
+            lidar_options.arguments({"--ros-args", "-r", "__node:=robot_" + std::to_string(robot_id) + "_lidar"});
+            lidar_options.append_parameter_override("robot_id", static_cast<std::int64_t>(robot_id));
+
+            constexpr std::array lidar_parameters{"ray_count", "range_cells", "scan_hz", "worker_count"};
+            const auto& overrides = node->get_node_parameters_interface()->get_parameter_overrides();
+            for (const char* parameter : lidar_parameters) {
+                const auto entry = overrides.find("lidar." + std::string{parameter});
+                if (entry != overrides.end()) {
+                    lidar_options.append_parameter_override(parameter, entry->second);
+                }
+            }
+            lidar = std::make_shared<LidarNode>(lidar_options);
+
+            rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{}, 2);
+            executor.add_node(node);
+            executor.add_node(lidar);
+
+            Terminal terminal;
+            timeout(0);
+            mvprintw(0, 0, "Press Q to exit | Robot ID: %" PRId32, robot_id);
+            refresh();
+
+            bool spin_failed = false;
+            std::atomic_bool spin_finished{false};
+            std::thread ros_thread([&executor, &wake_pipe, &spin_failed, &spin_finished] {
+                try {
+                    executor.spin();
+                } catch (const std::exception&) {
+                    spin_failed = rclcpp::ok();
+                }
+                spin_finished.store(true);
+                try {
+                    wake_pipe.notify();
+                } catch (const std::exception&) {
+                    spin_failed = true;
+                }
+            });
+
+            try {
+                run_terminal(*node, wake_pipe, spin_finished);
+            } catch (const std::exception&) {
+                exit_code = 1;
+            }
+            rclcpp::shutdown();
+            ros_thread.join();
+            round_ended = node->round_ended();
+            if (spin_failed) {
+                exit_code = 1;
+            }
         } catch (const std::exception&) {
-            exit_code = 1;
+            // Keep the registered robot alive while its shutdown callback requests removal.
+            if (rclcpp::ok()) {
+                rclcpp::shutdown();
+            }
+            throw;
         }
-        rclcpp::shutdown();
-        ros_thread.join();
-        round_ended = node->round_ended();
-        if (spin_failed) {
-            exit_code = 1;
-        }
-    } catch (const std::exception&) {
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "robot_node: %s\n", error.what());
         exit_code = 1;
     }
     if (rclcpp::ok()) {

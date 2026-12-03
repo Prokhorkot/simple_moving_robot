@@ -8,9 +8,9 @@
 struct ObsticleSnapshot;
 
 struct LidarConfig {
-    int ray_count = 8;
+    int ray_count = 180;
     int range_cells = 20;
-    int worker_count = 1;
+    int worker_count = 6;
 };
 
 class Lidar {
