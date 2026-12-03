@@ -6,8 +6,10 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "geometry_msgs/msg/transform_stamped.hpp"
@@ -21,6 +23,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "tf2_ros/static_transform_broadcaster.hpp"
 #include "tf2_ros/transform_broadcaster.hpp"
+#include "visualization_msgs/msg/marker_array.hpp"
 
 #include "playground.hpp"
 #include "robot.hpp"
@@ -29,6 +32,8 @@ namespace {
     using DeleteRobot = moving_robot::msg::DeleteRobot;
     using GridCell = moving_robot::msg::GridCell;
     using GridSnapshot = moving_robot::msg::GridSnapshot;
+    using Marker = visualization_msgs::msg::Marker;
+    using MarkerArray = visualization_msgs::msg::MarkerArray;
     using MoveCommand = moving_robot::msg::MoveCommand;
     using OccupancyGrid = nav_msgs::msg::OccupancyGrid;
     using RegisterRobot = moving_robot::srv::RegisterRobot;
@@ -37,6 +42,8 @@ namespace {
     static_assert(static_cast<std::uint8_t>(ObjectType::Unknown) == GridCell::TYPE_UNKNOWN);
     static_assert(static_cast<std::uint8_t>(ObjectType::Robot) == GridCell::TYPE_ROBOT);
     static_assert(static_cast<std::uint8_t>(ObjectType::Barrier) == GridCell::TYPE_BARRIER);
+
+    constexpr int trail_lifetime_seconds = 1;
 
     template <class Broadcaster>
     Broadcaster make_broadcaster(rclcpp::Node& node) {
@@ -71,6 +78,8 @@ namespace {
                 grid_publisher_ = create_publisher<GridSnapshot>("playground/grid", 10);
                 occupancy_grid_publisher_ = create_publisher<OccupancyGrid>(
                     "/playground/occupancy_grid", rclcpp::QoS(1).reliable().transient_local());
+                robot_markers_publisher_ = create_publisher<MarkerArray>(
+                    "/playground/robot_markers", rclcpp::QoS(1).reliable().transient_local());
                 round_ended_publisher_ = create_publisher<DeleteRobot>("/playground/round_ended", 10);
                 tick_timer_ = create_wall_timer(
                     std::chrono::milliseconds{20},
@@ -78,6 +87,9 @@ namespace {
                 grid_scroll_timer_ = create_wall_timer(
                     std::chrono::milliseconds{1000},
                     std::bind(&PlaygroundNode::move_grid, this));
+                robot_markers_timer_ = create_wall_timer(
+                    std::chrono::milliseconds{250},
+                    std::bind(&PlaygroundNode::publish_robot_markers, this));
             }
 
         private:
@@ -135,10 +147,10 @@ namespace {
                         cell.trail_robot_ids.begin(), cell.trail_robot_ids.end());
                 }
                 grid_publisher_->publish(message);
-                publish_map_and_robot_transforms(snapshot, stamp);
+                publish_map_and_robots(snapshot, stamp);
             }
 
-            void publish_map_and_robot_transforms(const PlaygroundSnapshot& snapshot, const rclcpp::Time& stamp) {
+            void publish_map_and_robots(const PlaygroundSnapshot& snapshot, const rclcpp::Time& stamp) {
                 OccupancyGrid message;
                 message.header.frame_id = "world";
                 message.header.stamp = stamp;
@@ -152,6 +164,7 @@ namespace {
                 const auto height = static_cast<std::size_t>(snapshot.height);
 
                 std::vector<TransformStamped> robot_transforms;
+                auto robot_markers = std::make_shared<MarkerArray>();
 
                 for (std::size_t y = 0; y < height; ++y) {
                     const std::size_t row = y * width;
@@ -160,12 +173,15 @@ namespace {
                         message.data.push_back(cell.occupant ? 100 : 0);
 
                         if (cell.occupant_type == ObjectType::Robot && cell.occupant) {
+                            const ObjectID robot_id = *cell.occupant;
+                            const std::string prefix = robot_frame_prefix(robot_id);
                             auto& transform = robot_transforms.emplace_back();
                             transform.header = message.header;
-                            transform.child_frame_id = robot_frame_prefix(*cell.occupant) + "/base_link";
+                            transform.child_frame_id = prefix + "/base_link";
                             transform.transform.translation.x = (x + 0.5) * map_resolution_;
                             transform.transform.translation.y = (y + 0.5) * map_resolution_;
                             transform.transform.rotation.w = 1.0;
+                            append_robot_markers(*robot_markers, robot_id, prefix, transform);
                         }
                     }
                 }
@@ -173,6 +189,55 @@ namespace {
                 if (!robot_transforms.empty()) {
                     transform_broadcaster_.sendTransform(robot_transforms);
                 }
+                MarkerArray::ConstSharedPtr next_markers = std::move(robot_markers);
+                {
+                    const std::lock_guard<std::mutex> lock(robot_markers_mutex_);
+                    robot_markers_.swap(next_markers);
+                }
+                publish_robot_markers();
+            }
+
+            void append_robot_markers(
+                MarkerArray& robot_markers, ObjectID id, const std::string& prefix, const TransformStamped& transform
+            ) {
+                Marker position;
+                position.header = transform.header;
+                position.ns = prefix;
+                position.id = 0;
+                position.type = Marker::SPHERE;
+                position.action = Marker::ADD;
+                position.pose.position.x = transform.transform.translation.x;
+                position.pose.position.y = transform.transform.translation.y;
+                position.pose.position.z = 0.3 * map_resolution_;
+                position.pose.orientation = transform.transform.rotation;
+                position.scale.x = 0.6 * map_resolution_;
+                position.scale.y = position.scale.x;
+                position.scale.z = position.scale.x;
+                position.color.r = 0.15F;
+                position.color.g = 0.45F;
+                position.color.b = 1.0F;
+                position.color.a = 1.0F;
+                position.lifetime.sec = trail_lifetime_seconds;
+
+                Marker label = position;
+                label.id = 1;
+                label.type = Marker::TEXT_VIEW_FACING;
+                label.pose.position.z = 0.85 * map_resolution_;
+                label.scale.z = 0.4 * map_resolution_;
+                label.color.r = 1.0F;
+                label.color.g = 1.0F;
+                label.text = std::to_string(id);
+                robot_markers.markers.push_back(std::move(position));
+                robot_markers.markers.push_back(std::move(label));
+            }
+
+            void publish_robot_markers() {
+                MarkerArray::ConstSharedPtr markers;
+                {
+                    const std::lock_guard<std::mutex> lock(robot_markers_mutex_);
+                    markers = robot_markers_;
+                }
+                robot_markers_publisher_->publish(*markers);
             }
 
             static std::string robot_frame_prefix(ObjectID id) {
@@ -211,8 +276,10 @@ namespace {
                 }
             }
 
-            Playground<Width, Height> playground_{1, 0.05};
+            Playground<Width, Height> playground_{trail_lifetime_seconds, 0.05};
             const float map_resolution_;
+            std::mutex robot_markers_mutex_;
+            MarkerArray::ConstSharedPtr robot_markers_ = std::make_shared<const MarkerArray>();
             tf2_ros::TransformBroadcaster transform_broadcaster_;
             tf2_ros::StaticTransformBroadcaster static_transform_broadcaster_;
             rclcpp::Service<RegisterRobot>::SharedPtr register_service_;
@@ -220,9 +287,11 @@ namespace {
             rclcpp::Subscription<DeleteRobot>::SharedPtr delete_subscription_;
             rclcpp::Publisher<GridSnapshot>::SharedPtr grid_publisher_;
             rclcpp::Publisher<OccupancyGrid>::SharedPtr occupancy_grid_publisher_;
+            rclcpp::Publisher<MarkerArray>::SharedPtr robot_markers_publisher_;
             rclcpp::TimerBase::SharedPtr tick_timer_;
             rclcpp::Publisher<DeleteRobot>::SharedPtr round_ended_publisher_;
             rclcpp::TimerBase::SharedPtr grid_scroll_timer_;
+            rclcpp::TimerBase::SharedPtr robot_markers_timer_;
     };
 
     using ConfiguredPlaygroundNode = PlaygroundNode<100, 100>;

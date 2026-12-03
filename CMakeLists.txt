@@ -16,6 +16,7 @@ find_package(rclcpp REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}_interfaces
@@ -56,6 +57,7 @@ target_link_libraries(playground_node PRIVATE
     nav_msgs::nav_msgs__rosidl_typesupport_cpp
     rcl_interfaces::rcl_interfaces__rosidl_generator_cpp
     tf2_ros::tf2_ros
+    visualization_msgs::visualization_msgs__rosidl_typesupport_cpp
 )
 
 add_executable(robot_node src/robot_node.cpp)
