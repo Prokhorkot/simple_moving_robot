@@ -1,15 +1,15 @@
 # Simple Moving Robot
 
-A C++20 simulation of robots navigating a scrolling grid with randomly generated barriers. Drive a robot with the arrow keys, view the map in RViz2, or run a simulated 2D LiDAR to measure nearby obstacles. The `moving_robot` package uses ROS 2 for communication and ncurses for keyboard input.
+A C++20 simulation of robots navigating a scrolling grid with randomly generated barriers. Drive a robot with the arrow keys, view the map in RViz2, and use the robot's simulated 2D LiDAR to measure nearby obstacles. The `moving_robot` package uses ROS 2 for communication and ncurses for keyboard input.
 
 ## Nodes
 
 | Executable | Role |
 | --- | --- |
 | `playground_node` | Owns the grid, registers robots, processes queued moves every 20 ms, and scrolls the grid down once per second. It publishes snapshots after scrolling, deletions, or ticks with queued moves or expired trails. |
-| `robot_node` | Registers with the playground, waits for arrow keys, and publishes movement commands with its assigned robot ID. |
+| `robot_node` | Registers with the playground, starts a LiDAR for the assigned robot ID, and publishes movement commands from arrow-key input. |
 | `renderer_node` | **Deprecated.** Draws the legacy grid snapshot in a terminal. Use RViz2 for visualization. |
-| `lidar_node` | Uses the latest occupancy map and a timestamped robot transform to publish scans on `/robot_<id>/scan`. |
+| `lidar_node` | Runs a standalone LiDAR for an already registered robot. |
 
 Registration uses `/playground/register_robot`. Movement commands use `/robot/move` and removal requests use `/robot/delete`. The playground publishes the RViz2 map on `/playground/occupancy_grid` and the legacy snapshot on `/playground/grid`. When a scrolling barrier ends a robot's round, the playground publishes the robot ID on `/playground/round_ended`.
 
@@ -126,22 +126,32 @@ Run `ros2 run moving_robot renderer_node` in a sourced terminal if you still nee
 
 ### Run the simulated LiDAR
 
-Use the robot ID shown in the `robot_node` prompt. For example, for robot `7`, start the scanner and inspect the output from separate sourced terminals:
+`robot_node` starts one LiDAR automatically after successful registration. The LiDAR stops when you quit the robot or its round ends. Use the ID shown in the robot terminal to inspect its scans from another sourced terminal. This example uses robot `7`.
 
 ```bash
-ros2 run moving_robot lidar_node --ros-args -p robot_id:=7 -p ray_count:=36
 ros2 topic echo /robot_7/scan --qos-reliability best_effort
 ```
 
 The scan is a `sensor_msgs/msg/LaserScan` with distances in meters and frame ID `robot_7/laser` for robot `7`. To view it in RViz2, add a **LaserScan** display, set its topic to `/robot_7/scan`, and use **Best Effort** reliability. The node uses the resolution and timestamp of the latest map on `/playground/occupancy_grid`. It waits up to 10 ms per tick for the robot transform at the map timestamp and skips the tick if the lookup fails.
 
+Set `lidar.*` parameters when starting a robot to configure its sensor. Each robot can use different settings.
+
+```bash
+ros2 run moving_robot robot_node --ros-args -p lidar.ray_count:=36 -p lidar.scan_hz:=10.0
+```
+
 | Startup parameter | Default | Meaning |
 | --- | --- | --- |
-| `robot_id` | Required | Positive ID assigned by the playground. |
-| `ray_count` | `8` | Number of evenly spaced rays in one full turn. |
-| `range_cells` | `20` | Maximum ray distance in grid cells. |
-| `scan_hz` | `100.0` | Requested scans per second. |
-| `worker_count` | `1` | OpenMP workers requested for the ray loop. |
+| `lidar.ray_count` | `180` | Number of evenly spaced rays in one full turn. |
+| `lidar.range_cells` | `20` | Maximum ray distance in grid cells. |
+| `lidar.scan_hz` | `20.0` | Requested scans per second. |
+| `lidar.worker_count` | `6` | OpenMP workers requested for the ray loop. |
+
+For a robot registered by a separate client, you can run `lidar_node` directly. Pass the positive `robot_id` assigned by the playground and use the setting names without the `lidar.` prefix.
+
+```bash
+ros2 run moving_robot lidar_node --ros-args -p robot_id:=7 -p ray_count:=36
+```
 
 ### Configure the playground
 

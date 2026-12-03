@@ -63,7 +63,7 @@ target_link_libraries(playground_node PRIVATE
 add_executable(robot_node src/robot_node.cpp)
 target_include_directories(robot_node PRIVATE ${CURSES_INCLUDE_DIRS})
 target_link_libraries(robot_node PRIVATE
-    playground_model rclcpp::rclcpp "${cpp_typesupport}" ${CURSES_LIBRARIES}
+    playground_model lidar_node_lib rclcpp::rclcpp "${cpp_typesupport}" ${CURSES_LIBRARIES}
 )
 
 add_executable(renderer_node src/renderer_node.cpp src/renderer.cpp)
@@ -71,16 +71,21 @@ target_include_directories(renderer_node PRIVATE include ${CURSES_INCLUDE_DIRS})
 target_compile_features(renderer_node PRIVATE cxx_std_20)
 target_link_libraries(renderer_node PRIVATE rclcpp::rclcpp "${cpp_typesupport}" ${CURSES_LIBRARIES})
 
-add_executable(lidar_node src/lidar_node.cpp)
-target_link_libraries(lidar_node PRIVATE
-    lidar_model
-    geometry_msgs::geometry_msgs__rosidl_generator_cpp
-    nav_msgs::nav_msgs__rosidl_typesupport_cpp
-    rclcpp::rclcpp
-    rcl_interfaces::rcl_interfaces__rosidl_generator_cpp
-    sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
-    tf2_ros::tf2_ros
+add_library(lidar_node_lib STATIC src/lidar_node.cpp)
+target_link_libraries(lidar_node_lib
+    PUBLIC
+        lidar_model
+        nav_msgs::nav_msgs__rosidl_typesupport_cpp
+        rclcpp::rclcpp
+        sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
+        tf2_ros::tf2_ros
+    PRIVATE
+        geometry_msgs::geometry_msgs__rosidl_generator_cpp
+        rcl_interfaces::rcl_interfaces__rosidl_generator_cpp
 )
+
+add_executable(lidar_node src/lidar_main.cpp)
+target_link_libraries(lidar_node PRIVATE lidar_node_lib)
 
 install(TARGETS playground_node robot_node renderer_node lidar_node DESTINATION lib/${PROJECT_NAME})
 
