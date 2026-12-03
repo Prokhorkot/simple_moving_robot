@@ -8,13 +8,6 @@ Panels:
         - /Status1
         - /Map1/Status1
         - /LaserScan1
-        - /TF1
-        - /TF1/Frames1
-        - /TF1/Frames1/robot_8795/base_link1
-        - /TF1/Frames1/robot_8795/base_link1/Position1
-        - /TF1/Tree1
-        - /TF1/Tree1/world1
-        - /TF1/Tree1/world1/robot_8795/base_link1
       Splitter Ratio: 0.7352941036224365
     Tree Height: 546
   - Class: rviz_common/Selection
@@ -44,7 +37,7 @@ Visualization Manager:
       Class: rviz_default_plugins/Map
       Color Scheme: map
       Draw Behind: false
-      Enabled: true
+      Enabled: false
       Name: Map
       Topic:
         Depth: 5
@@ -60,9 +53,9 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /playground/occupancy_grid_updates
       Use Timestamp: false
-      Value: true
+      Value: false
     - Class: rviz_default_plugins/MarkerArray
-      Enabled: true
+      Enabled: false
       Name: Robot Positions
       Topic:
         Depth: 1
@@ -70,7 +63,7 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /playground/robot_markers
-      Value: true
+      Value: false
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
@@ -94,74 +87,16 @@ Visualization Manager:
       Selectable: true
       Size (Pixels): 3
       Size (m): 1
-      Style: Squares
+      Style: Points
       Topic:
-        Depth: 5
+        Depth: 1
         Durability Policy: Volatile
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Best Effort
-        Value: /robot_19082/scan
+        Value: /robot_1/scan
       Use Fixed Frame: true
       Use rainbow: true
-      Value: true
-    - Class: rviz_default_plugins/TF
-      Enabled: true
-      Filter (blacklist): ""
-      Filter (whitelist): ""
-      Frame Timeout: 15
-      Frames:
-        All Enabled: false
-        robot_14/base_link:
-          Value: false
-        robot_14/laser:
-          Value: false
-        robot_19013/base_link:
-          Value: true
-        robot_19013/laser:
-          Value: true
-        robot_19082/base_link:
-          Value: true
-        robot_19082/laser:
-          Value: true
-        robot_6982/base_link:
-          Value: false
-        robot_6982/laser:
-          Value: false
-        robot_739/base_link:
-          Value: false
-        robot_739/laser:
-          Value: false
-        robot_838/base_link:
-          Value: false
-        robot_838/laser:
-          Value: false
-        robot_8795/base_link:
-          Value: true
-        robot_8795/laser:
-          Value: false
-        world:
-          Value: false
-      Marker Scale: 1
-      Name: TF
-      Show Arrows: true
-      Show Axes: true
-      Show Names: true
-      Tree:
-        world:
-          robot_19013/base_link:
-            robot_19013/laser:
-              {}
-          robot_19082/base_link:
-            robot_19082/laser:
-              {}
-          robot_6982/base_link:
-            robot_6982/laser:
-              {}
-          robot_8795/base_link:
-            robot_8795/laser:
-              {}
-      Update Interval: 0
       Value: true
   Enabled: true
   Global Options:

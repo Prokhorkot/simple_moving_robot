@@ -210,7 +210,7 @@ namespace {
                 position.pose.position.y = transform.transform.translation.y;
                 position.pose.position.z = 0.3 * map_resolution_;
                 position.pose.orientation = transform.transform.rotation;
-                position.scale.x = 0.6 * map_resolution_;
+                position.scale.x = map_resolution_;
                 position.scale.y = position.scale.x;
                 position.scale.z = position.scale.x;
                 position.color.r = 0.15F;

@@ -21,3 +21,6 @@
 __pycache__/
 /CMakeLists copy.txt
 *~
+
+# Documentation
+docs/

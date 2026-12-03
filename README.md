@@ -118,6 +118,13 @@ Install `ros-lyrical-rviz2` on Lyrical or `ros-humble-rviz2` on Humble if RViz2 
 ros2 run rviz2 rviz2 -d default.rviz
 ```
 
+The saved LaserScan display subscribes to `/robot_1/scan`. If the robot terminal shows a different ID, remap the topic when starting RViz2. This example uses robot `7`.
+
+```bash
+ros2 run rviz2 rviz2 -d default.rviz \
+  --ros-args -r /robot_1/scan:=/robot_7/scan
+```
+
 The fixed frame is `world`. The **Map** display reads `/playground/occupancy_grid` and shows robots and barriers as occupied cells. The **Robot Positions** MarkerArray display reads `/playground/robot_markers` and shows a sphere and ID label for each robot. Toggle individual robots under **Namespaces** using `robot_<id>`. The markers use **Reliable** reliability and **Transient Local** durability and expire one second after their last refresh.
 
 ### Deprecated terminal renderer
