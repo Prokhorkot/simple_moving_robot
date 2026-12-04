@@ -1,9 +1,16 @@
-#include "robot.hpp"
-
 #include <algorithm>
 #include <limits>
 #include <random>
 #include <utility>
+
+namespace moving_robot::simulation {
+
+using common::CellSnapshot;
+using common::Directions;
+using common::ObjectID;
+using common::ObjectType;
+using common::PlaygroundSnapshot;
+using common::Position;
 
 template <int Width, int Height>
 Playground<Width, Height>::Playground(int trail_lifetime_seconds, double barrier_probaility)
@@ -18,9 +25,9 @@ Position Playground<Width, Height>::clip_to_bounds(Position position) const {
 }
 
 template <int Width, int Height>
-ObjectID Playground<Width, Height>::register_robot(const Robot& robot) {
+ObjectID Playground<Width, Height>::register_robot(Position preferred_spawn) {
     const std::lock_guard<std::mutex> lock(actions_mutex);
-    Position start = robot.preferred_spawn();
+    Position start = preferred_spawn;
     if (!contains(start.x, start.y) || world_[index(start.x, start.y)].occupant) {
         std::vector<Position> available;
         for (int y = 0; y < Height; ++y) {
@@ -333,3 +340,5 @@ std::size_t Playground<Width, Height>::index(int x, int y) const {
     const std::size_t row = (bottom_row_ + static_cast<std::size_t>(y)) % Height;
     return row * Width + static_cast<std::size_t>(x);
 }
+
+}  // namespace moving_robot::simulation

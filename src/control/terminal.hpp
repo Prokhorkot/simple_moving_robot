@@ -2,6 +2,8 @@
 
 #include <ncurses.h>
 
+namespace moving_robot::control {
+
 class Terminal {
     public:
         Terminal() {
@@ -12,3 +14,5 @@ class Terminal {
         }
         ~Terminal() { endwin(); }
 };
+
+}  // namespace moving_robot::control

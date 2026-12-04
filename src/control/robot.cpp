@@ -1,6 +1,11 @@
-#include "robot.hpp"
+#include "moving_robot/control/robot.hpp"
 
 #include <ncurses.h>
+
+namespace moving_robot::control {
+
+using common::Directions;
+using common::Position;
 
 Robot::Robot(Position preferred_spawn): preferred_spawn_{preferred_spawn} {}
 
@@ -21,3 +26,5 @@ Robot::InputResult Robot::handle_input(int key) const {
         default: return {true, std::nullopt};
     }
 }
+
+}  // namespace moving_robot::control

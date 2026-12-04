@@ -9,11 +9,11 @@
 #include <unordered_map>
 #include <vector>
 
-#include "snapshots.hpp"
-#include "position.hpp"
-#include "trail.hpp"
+#include "moving_robot/common/snapshots.hpp"
+#include "moving_robot/common/position.hpp"
+#include "moving_robot/simulation/trail.hpp"
 
-class Robot;
+namespace moving_robot::simulation {
 
 template <int Width, int Height>
 class Playground {
@@ -22,41 +22,41 @@ class Playground {
     public:
         explicit Playground(int trail_lifetime_seconds = 5, double barrier_probaility = 0.1);
 
-        ObjectID register_robot(const Robot& robot);
-        bool remove_robot(ObjectID robot_id);
+        common::ObjectID register_robot(common::Position preferred_spawn);
+        bool remove_robot(common::ObjectID robot_id);
 
-        bool is_registered_robot(ObjectID robot_id) const;
-        std::optional<Position> robot_position(ObjectID robot_id) const;
+        bool is_registered_robot(common::ObjectID robot_id) const;
+        std::optional<common::Position> robot_position(common::ObjectID robot_id) const;
         // Whole seconds since departure, 0 if occupied by this robot, or -1 if untracked.
-        int robot_last_visited(ObjectID robot_id, const Position& position) const;
+        int robot_last_visited(common::ObjectID robot_id, const common::Position& position) const;
 
-        bool queue_robot_move(ObjectID robot_id, Directions delta);
+        bool queue_robot_move(common::ObjectID robot_id, common::Directions delta);
         bool next_tick();
 
-        std::vector<ObjectID> move_grid();
+        std::vector<common::ObjectID> move_grid();
 
-        Position clip_to_bounds(Position position) const;
+        common::Position clip_to_bounds(common::Position position) const;
         bool is_free(int x, int y) const;
-        PlaygroundSnapshot snapshot() const;
+        common::PlaygroundSnapshot snapshot() const;
 
     private:
-        using Occupant = std::optional<ObjectID>;
+        using Occupant = std::optional<common::ObjectID>;
 
         struct Cell {
             Occupant occupant;
 
-            void mark_departure(ObjectID robot_id, std::chrono::seconds lifetime);
-            void clear_trail(ObjectID robot_id);
+            void mark_departure(common::ObjectID robot_id, std::chrono::seconds lifetime);
+            void clear_trail(common::ObjectID robot_id);
             bool expire_trails(Trail::Clock::time_point now, std::chrono::seconds lifetime);
-            const std::unordered_map<ObjectID, Trail>& visits() const;
+            const std::unordered_map<common::ObjectID, Trail>& visits() const;
 
         private:
-            std::unordered_map<ObjectID, Trail> robot_visits;
+            std::unordered_map<common::ObjectID, Trail> robot_visits;
         };
 
         struct RobotMoveCommand {
-            ObjectID robot_id;
-            Directions direction;
+            common::ObjectID robot_id;
+            common::Directions direction;
         };
 
         void execute_robot_moves(
@@ -67,13 +67,13 @@ class Playground {
         void lift_robots();
         void rotate_grid();
         void insert_new_row();
-        std::vector<ObjectID> place_robots_back();
+        std::vector<common::ObjectID> place_robots_back();
 
         // Caller must hold actions_mutex.
-        bool remove_robot_locked(ObjectID robot_id, bool clear_occupant);
+        bool remove_robot_locked(common::ObjectID robot_id, bool clear_occupant);
 
         bool contains(int x, int y) const;
-        ObjectID generate_object_id();
+        common::ObjectID generate_object_id();
         std::size_t index(int x, int y) const;
 
         mutable std::mutex actions_mutex;
@@ -85,9 +85,11 @@ class Playground {
         std::size_t bottom_row_ = 0;
         double barrier_probaility_;
 
-        std::unordered_map<ObjectID, Position> robot_positions_;
-        ObjectID last_object_id_ = 0;
+        std::unordered_map<common::ObjectID, common::Position> robot_positions_;
+        common::ObjectID last_object_id_ = 0;
         std::deque<RobotMoveCommand> robot_move_queue_;
 };
 
-#include "playground.tpp"
+}  // namespace moving_robot::simulation
+
+#include "moving_robot/simulation/playground.tpp"

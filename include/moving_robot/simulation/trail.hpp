@@ -2,6 +2,8 @@
 
 #include <chrono>
 
+namespace moving_robot::simulation {
+
 class Trail {
     public:
         using Clock = std::chrono::steady_clock;
@@ -14,3 +16,5 @@ class Trail {
     private:
         Clock::time_point departed_at_;
 };
+
+}  // namespace moving_robot::simulation

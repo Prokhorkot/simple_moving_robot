@@ -10,7 +10,9 @@
 #include "tf2_ros/buffer.hpp"
 #include "tf2_ros/transform_listener.hpp"
 
-#include "lidar.hpp"
+#include "moving_robot/sensors/lidar.hpp"
+
+namespace moving_robot::sensors {
 
 class LidarNode : public rclcpp::Node {
     public:
@@ -46,3 +48,5 @@ class LidarNode : public rclcpp::Node {
         rclcpp::Publisher<LaserScan>::SharedPtr scan_publisher_;
         rclcpp::TimerBase::SharedPtr scan_timer_;
 };
+
+}  // namespace moving_robot::sensors

@@ -115,13 +115,13 @@ Focus the `robot_node` terminal to drive with the arrow keys. Its prompt shows t
 Install `ros-lyrical-rviz2` on Lyrical or `ros-humble-rviz2` on Humble if RViz2 is missing. From the repository root in another sourced terminal, open the saved configuration:
 
 ```bash
-ros2 run rviz2 rviz2 -d default.rviz
+ros2 run rviz2 rviz2 -d config/default.rviz
 ```
 
 The saved LaserScan display subscribes to `/robot_1/scan`. If the robot terminal shows a different ID, remap the topic when starting RViz2. This example uses robot `7`.
 
 ```bash
-ros2 run rviz2 rviz2 -d default.rviz \
+ros2 run rviz2 rviz2 -d config/default.rviz \
   --ros-args -r /robot_1/scan:=/robot_7/scan
 ```
 

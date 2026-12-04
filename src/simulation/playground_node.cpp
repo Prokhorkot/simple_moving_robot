@@ -25,8 +25,15 @@
 #include "tf2_ros/transform_broadcaster.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 
-#include "playground.hpp"
-#include "robot.hpp"
+#include "moving_robot/simulation/playground.hpp"
+
+namespace moving_robot::simulation {
+
+using common::CellSnapshot;
+using common::Directions;
+using common::ObjectID;
+using common::ObjectType;
+using common::PlaygroundSnapshot;
 
 namespace {
     using DeleteRobot = moving_robot::msg::DeleteRobot;
@@ -266,8 +273,7 @@ namespace {
                 const RegisterRobot::Request::SharedPtr request,
                 RegisterRobot::Response::SharedPtr response
             ) {
-                const Robot robot{Position{request->preferred_x, request->preferred_y}};
-                const ObjectID id = playground_.register_robot(robot);
+                const ObjectID id = playground_.register_robot({request->preferred_x, request->preferred_y});
                 response->success = id != -1;
                 response->robot_id = id;
                 if (response->success) {
@@ -297,11 +303,13 @@ namespace {
     using ConfiguredPlaygroundNode = PlaygroundNode<100, 100>;
 }
 
+}  // namespace moving_robot::simulation
+
 int main(int argc, char* argv[]) {
     rclcpp::init(argc, argv);
     int exit_code = 0;
     try {
-        rclcpp::spin(std::make_shared<ConfiguredPlaygroundNode>());
+        rclcpp::spin(std::make_shared<moving_robot::simulation::ConfiguredPlaygroundNode>());
     } catch (const std::exception&) {
         exit_code = 1;
     }

@@ -2,6 +2,8 @@
 
 See [README.md](../README.md) for setup, launch commands, and current defaults.
 
+The C++ directories and namespaces group code into `common`, `simulation`, `sensors`, `control`, and `visualisation`. The simulation and LiDAR models use common positions and snapshots without ROS dependencies. The playground node passes the preferred spawn position to the simulation model, and the control node owns keyboard input and its wake pipe.
+
 ## Playground and robot lifecycle
 
 - The playground owns occupancy, robot positions, move processing, and round outcomes. The robot node sends input over ROS 2, and the renderer draws snapshots. This keeps the input and display independent of simulation state. The robot's terminal thread waits in `poll()` for keyboard input or a pipe notification. A separate thread spins ROS and signals the pipe on round end or when it stops spinning.

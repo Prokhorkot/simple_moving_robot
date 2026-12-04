@@ -1,4 +1,4 @@
-#include "lidar_node.hpp"
+#include "moving_robot/sensors/lidar_node.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -12,7 +12,12 @@
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
 
-#include "snapshots.hpp"
+#include "moving_robot/common/snapshots.hpp"
+
+namespace moving_robot::sensors {
+
+using common::ObsticleSnapshot;
+using common::Position;
 
 LidarNode::LidarNode(const rclcpp::NodeOptions& options)
         : rclcpp::Node("lidar", options),
@@ -155,3 +160,5 @@ void LidarNode::publish_scan() {
     message.ranges = lidar_.scan(snapshot, robot_cell, resolution);
     scan_publisher_->publish(message);
 }
+
+}  // namespace moving_robot::sensors

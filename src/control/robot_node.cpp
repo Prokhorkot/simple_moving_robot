@@ -15,7 +15,6 @@
 #include <system_error>
 #include <thread>
 
-#include <fcntl.h>
 #include <ncurses.h>
 #include <poll.h>
 #include <unistd.h>
@@ -25,66 +24,20 @@
 #include "moving_robot/srv/register_robot.hpp"
 #include "rclcpp/rclcpp.hpp"
 
-#include "lidar_node.hpp"
-#include "position.hpp"
-#include "robot.hpp"
+#include "moving_robot/sensors/lidar_node.hpp"
+#include "moving_robot/common/position.hpp"
+#include "moving_robot/control/robot.hpp"
 #include "terminal.hpp"
+#include "wake_pipe.hpp"
+
+namespace moving_robot::control {
+
+using common::Position;
 
 namespace {
     using DeleteRobot = moving_robot::msg::DeleteRobot;
     using MoveCommand = moving_robot::msg::MoveCommand;
     using RegisterRobot = moving_robot::srv::RegisterRobot;
-
-    class WakePipe {
-        public:
-            WakePipe() {
-                if (pipe2(descriptors_, O_NONBLOCK | O_CLOEXEC) == -1) {
-                    throw std::system_error(errno, std::generic_category(), "create terminal wake pipe");
-                }
-            }
-
-            ~WakePipe() {
-                close(descriptors_[0]);
-                close(descriptors_[1]);
-            }
-
-            WakePipe(const WakePipe&) = delete;
-            WakePipe& operator=(const WakePipe&) = delete;
-
-            int read_fd() const {
-                return descriptors_[0];
-            }
-
-            void notify() const {
-                const char notification = 0;
-                ssize_t written;
-                do {
-                    written = write(descriptors_[1], &notification, sizeof(notification));
-                } while (written == -1 && errno == EINTR);
-
-                if (written == -1 && errno != EAGAIN) {
-                    throw std::system_error(errno, std::generic_category(), "signal terminal wake pipe");
-                }
-            }
-
-            void consume_notification() const {
-                char notification;
-                ssize_t count;
-                do {
-                    count = read(read_fd(), &notification, sizeof(notification));
-                } while (count == -1 && errno == EINTR);
-
-                if (count == 0) {
-                    throw std::runtime_error("terminal wake pipe closed");
-                }
-                if (count == -1 && errno != EAGAIN) {
-                    throw std::system_error(errno, std::generic_category(), "read terminal wake pipe");
-                }
-            }
-
-        private:
-            int descriptors_[2];
-    };
 
     class RobotNode : public rclcpp::Node {
         public:
@@ -244,14 +197,16 @@ namespace {
     }
 }
 
+}  // namespace moving_robot::control
+
 int main(int argc, char* argv[]) {
     rclcpp::init(argc, argv);
     int exit_code = 0;
     bool round_ended = false;
     try {
-        WakePipe wake_pipe;
-        auto node = RobotNode::create(wake_pipe);
-        std::shared_ptr<LidarNode> lidar;
+        moving_robot::control::WakePipe wake_pipe;
+        auto node = moving_robot::control::RobotNode::create(wake_pipe);
+        std::shared_ptr<moving_robot::sensors::LidarNode> lidar;
         try {
             const std::int32_t robot_id = node->robot_id();
             rclcpp::NodeOptions lidar_options;
@@ -267,13 +222,13 @@ int main(int argc, char* argv[]) {
                     lidar_options.append_parameter_override(parameter, entry->second);
                 }
             }
-            lidar = std::make_shared<LidarNode>(lidar_options);
+            lidar = std::make_shared<moving_robot::sensors::LidarNode>(lidar_options);
 
             rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{}, 2);
             executor.add_node(node);
             executor.add_node(lidar);
 
-            Terminal terminal;
+            moving_robot::control::Terminal terminal;
             timeout(0);
             mvprintw(0, 0, "Press Q to exit | Robot ID: %" PRId32, robot_id);
             refresh();
@@ -295,7 +250,7 @@ int main(int argc, char* argv[]) {
             });
 
             try {
-                run_terminal(*node, wake_pipe, spin_finished);
+                moving_robot::control::run_terminal(*node, wake_pipe, spin_finished);
             } catch (const std::exception&) {
                 exit_code = 1;
             }
