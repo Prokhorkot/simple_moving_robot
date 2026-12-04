@@ -88,6 +88,7 @@ namespace {
                 robot_markers_publisher_ = create_publisher<MarkerArray>(
                     "/playground/robot_markers", rclcpp::QoS(1).reliable().transient_local());
                 round_ended_publisher_ = create_publisher<DeleteRobot>("/playground/round_ended", 10);
+                publish_grid();
                 tick_timer_ = create_wall_timer(
                     std::chrono::milliseconds{20},
                     std::bind(&PlaygroundNode::next_tick, this));
@@ -282,7 +283,7 @@ namespace {
                 }
             }
 
-            Playground<Width, Height> playground_{trail_lifetime_seconds, 0.05};
+            Playground<Width, Height> playground_{trail_lifetime_seconds};
             const float map_resolution_;
             std::mutex robot_markers_mutex_;
             MarkerArray::ConstSharedPtr robot_markers_ = std::make_shared<const MarkerArray>();

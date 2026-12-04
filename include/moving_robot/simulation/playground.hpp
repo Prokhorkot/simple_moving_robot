@@ -1,9 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
@@ -11,6 +14,7 @@
 
 #include "moving_robot/common/snapshots.hpp"
 #include "moving_robot/common/position.hpp"
+#include "moving_robot/simulation/road_generator.hpp"
 #include "moving_robot/simulation/trail.hpp"
 
 namespace moving_robot::simulation {
@@ -20,7 +24,13 @@ class Playground {
     static_assert(Width > 0 && Height > 0, "Playground dimensions must be positive");
 
     public:
-        explicit Playground(int trail_lifetime_seconds = 5, double barrier_probaility = 0.1);
+        explicit Playground(
+            int trail_lifetime_seconds = 5,
+            float road_width = std::min(static_cast<float>(Width), std::max(2.0F, 0.1F * Width)),
+            std::optional<float> noise_amplitude = std::nullopt,
+            float noise_frequency = 0.01F,
+            int road_seed = 1337
+        );
 
         common::ObjectID register_robot(common::Position preferred_spawn);
         bool remove_robot(common::ObjectID robot_id);
@@ -41,6 +51,7 @@ class Playground {
 
     private:
         using Occupant = std::optional<common::ObjectID>;
+        static constexpr auto terrain_id = std::numeric_limits<common::ObjectID>::max();
 
         struct Cell {
             Occupant occupant;
@@ -66,7 +77,7 @@ class Playground {
         bool commit_robot_tick(const std::vector<Occupant>& next_occupants);
         void lift_robots();
         void rotate_grid();
-        void insert_new_row();
+        void insert_new_row(int logical_y);
         std::vector<common::ObjectID> place_robots_back();
 
         // Caller must hold actions_mutex.
@@ -83,7 +94,8 @@ class Playground {
         std::chrono::seconds trail_lifetime_;
         std::array<Cell, cell_count> world_{};
         std::size_t bottom_row_ = 0;
-        double barrier_probaility_;
+        RoadGenerator road_generator_;
+        std::int64_t next_global_y_ = 0;
 
         std::unordered_map<common::ObjectID, common::Position> robot_positions_;
         common::ObjectID last_object_id_ = 0;

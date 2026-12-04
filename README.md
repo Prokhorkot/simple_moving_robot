@@ -1,6 +1,6 @@
 # Simple Moving Robot
 
-A C++20 simulation of robots navigating a scrolling grid with randomly generated barriers. Drive a robot with the arrow keys, view the map in RViz2, and use the robot's simulated 2D LiDAR to measure nearby obstacles. The `moving_robot` package uses ROS 2 for communication and ncurses for keyboard input.
+A C++20 simulation of robots navigating a procedurally generated road on a scrolling grid. Drive a robot with the arrow keys, view the map in RViz2, and use the robot's simulated 2D LiDAR to measure the road edges. The `moving_robot` package uses ROS 2 for communication and ncurses for keyboard input.
 
 ## Nodes
 
@@ -162,7 +162,7 @@ ros2 run moving_robot lidar_node --ros-args -p robot_id:=7 -p ray_count:=36
 
 ### Configure the playground
 
-The default grid is 100 × 100. Set `MOVING_ROBOT_PLAYGROUND_WIDTH` and `MOVING_ROBOT_PLAYGROUND_HEIGHT` as positive CMake cache values in `--cmake-args` when building. The playground node sets a one-second trail lifetime and a 5% per-cell barrier probability for new rows in its model construction.
+The default grid is 100 × 100. Set `MOVING_ROBOT_PLAYGROUND_WIDTH` and `MOVING_ROBOT_PLAYGROUND_HEIGHT` as positive CMake cache values in `--cmake-args` when building. The playground node sets a one-second trail lifetime. In the default grid, the seeded road is 10 cells wide with a noise amplitude of 45 cells. All cells outside the road are barriers. The initial road is available on `/playground/occupancy_grid` at startup.
 
 The playground's `meters_per_cell` startup parameter sets the resolution for both visualization and LiDAR. It defaults to `1.0` meter per cell.
 

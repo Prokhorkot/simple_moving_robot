@@ -34,6 +34,17 @@ find_package(Curses REQUIRED)
 find_package(Threads REQUIRED)
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 
+include(FetchContent)
+FetchContent_Declare(fastnoise_lite
+    GIT_REPOSITORY https://github.com/Auburn/FastNoiseLite.git
+    GIT_TAG 7ccfbc16eb1c932568f177d63a9ba51d89bbe516 # v1.1.1
+)
+FetchContent_MakeAvailable(fastnoise_lite)
+
+add_library(fastnoise_lite INTERFACE)
+add_library(FastNoiseLite::FastNoiseLite ALIAS fastnoise_lite)
+target_include_directories(fastnoise_lite SYSTEM INTERFACE "${fastnoise_lite_SOURCE_DIR}/Cpp")
+
 add_library(common_model STATIC src/common/position.cpp)
 target_include_directories(common_model PUBLIC include)
 target_compile_features(common_model PUBLIC cxx_std_20)
@@ -44,6 +55,16 @@ target_compile_definitions(playground_model PUBLIC
     MOVING_ROBOT_PLAYGROUND_WIDTH=${MOVING_ROBOT_PLAYGROUND_WIDTH}
     MOVING_ROBOT_PLAYGROUND_HEIGHT=${MOVING_ROBOT_PLAYGROUND_HEIGHT}
 )
+
+add_library(road_generator_model STATIC src/simulation/road_generator.cpp)
+target_include_directories(road_generator_model PUBLIC include)
+target_compile_features(road_generator_model PUBLIC cxx_std_20)
+target_link_libraries(road_generator_model PUBLIC FastNoiseLite::FastNoiseLite)
+# FastNoiseLite's Perlin hashing relies on signed integer wraparound.
+target_compile_options(road_generator_model PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fwrapv>
+)
+target_link_libraries(playground_model PUBLIC road_generator_model)
 
 add_library(lidar_model STATIC src/sensors/lidar.cpp)
 target_link_libraries(lidar_model PUBLIC common_model PRIVATE OpenMP::OpenMP_CXX)
@@ -91,6 +112,14 @@ if(BUILD_TESTING)
     add_executable(lidar_dda_test tests/lidar_dda_test.cpp)
     target_link_libraries(lidar_dda_test PRIVATE lidar_model)
     add_test(NAME lidar_dda_test COMMAND lidar_dda_test)
+
+    add_executable(road_generator_test tests/road_generator_test.cpp)
+    target_link_libraries(road_generator_test PRIVATE road_generator_model)
+    add_test(NAME road_generator_test COMMAND road_generator_test)
+
+    add_executable(playground_road_test tests/playground_road_test.cpp)
+    target_link_libraries(playground_road_test PRIVATE playground_model)
+    add_test(NAME playground_road_test COMMAND playground_road_test)
 endif()
 
 ament_package()

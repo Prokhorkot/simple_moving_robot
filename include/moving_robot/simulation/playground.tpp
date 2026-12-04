@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <limits>
 #include <random>
+#include <stdexcept>
 #include <utility>
 
 namespace moving_robot::simulation {
@@ -13,8 +14,16 @@ using common::PlaygroundSnapshot;
 using common::Position;
 
 template <int Width, int Height>
-Playground<Width, Height>::Playground(int trail_lifetime_seconds, double barrier_probaility)
-    : trail_lifetime_{trail_lifetime_seconds}, barrier_probaility_{barrier_probaility} {}
+Playground<Width, Height>::Playground(
+        int trail_lifetime_seconds, float road_width, std::optional<float> noise_amplitude,
+        float noise_frequency, int road_seed
+): trail_lifetime_{trail_lifetime_seconds},
+   road_generator_{Width, road_width, noise_amplitude.value_or(std::min((Width - road_width) / 2.0F, 50.0F)),
+       noise_frequency, road_seed} {
+    for (int y = 0; y < Height; ++y) {
+        insert_new_row(y);
+    }
+}
 
 template <int Width, int Height>
 Position Playground<Width, Height>::clip_to_bounds(Position position) const {
@@ -57,7 +66,7 @@ ObjectID Playground<Width, Height>::register_robot(Position preferred_spawn) {
 
 template <int Width, int Height>
 ObjectID Playground<Width, Height>::generate_object_id() {
-    if (last_object_id_ == std::numeric_limits<ObjectID>::max()) {
+    if (last_object_id_ == terrain_id - 1) {
         return -1;
     }
     last_object_id_++;
@@ -211,6 +220,9 @@ bool Playground<Width, Height>::Cell::expire_trails(
 template <int Width, int Height>
 std::vector<ObjectID> Playground<Width, Height>::move_grid() {
     const std::lock_guard<std::mutex> lock(actions_mutex);
+    if (next_global_y_ > std::numeric_limits<int>::max()) {
+        throw std::overflow_error("road has reached the maximum longitudinal coordinate");
+    }
 
     lift_robots();
     rotate_grid();
@@ -234,23 +246,23 @@ void Playground<Width, Height>::lift_robots() {
 template <int Width, int Height>
 void Playground<Width, Height>::rotate_grid() {
     bottom_row_ = (bottom_row_ + 1) % Height;
-    insert_new_row();
+    insert_new_row(Height - 1);
 }
 
 template <int Width, int Height>
-void Playground<Width, Height>::insert_new_row() {
-    std::mt19937 generator{std::random_device{}()};
-    std::bernoulli_distribution place_barrier{barrier_probaility_};
+void Playground<Width, Height>::insert_new_row(int logical_y) {
+    const RoadBoundaries boundaries = road_generator_.get_boundaries(static_cast<int>(next_global_y_));
 
     for (int x = 0; x < Width; ++x) {
-        Cell& cell = world_[index(x, Height - 1)];
+        Cell& cell = world_[index(x, logical_y)];
         cell = Cell{};
 
-        if (place_barrier(generator)) {
-            ObjectID candidate_id = generate_object_id();
-            if (candidate_id != -1) { cell.occupant = candidate_id; }
+        const double cell_center = x + 0.5;
+        if (cell_center < boundaries.left || cell_center >= boundaries.right) {
+            cell.occupant = terrain_id;
         }
     }
+    ++next_global_y_;
 }
 
 template <int Width, int Height>
@@ -312,7 +324,7 @@ std::optional<Position> Playground<Width, Height>::robot_position(ObjectID robot
 
 template <int Width, int Height>
 int Playground<Width, Height>::robot_last_visited(ObjectID robot_id, const Position& position) const {
-    if (!contains(position.x, position.y) || trail_lifetime_.count() <= 0) {
+    if (robot_id == terrain_id || !contains(position.x, position.y) || trail_lifetime_.count() <= 0) {
         return -1;
     }
 
