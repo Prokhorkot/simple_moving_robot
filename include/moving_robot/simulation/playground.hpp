@@ -14,6 +14,7 @@
 
 #include "moving_robot/common/snapshots.hpp"
 #include "moving_robot/common/position.hpp"
+#include "moving_robot/simulation/environment_generator.hpp"
 #include "moving_robot/simulation/road_generator.hpp"
 #include "moving_robot/simulation/trail.hpp"
 
@@ -26,10 +27,8 @@ class Playground {
     public:
         explicit Playground(
             int trail_lifetime_seconds = 5,
-            float road_width = std::min(static_cast<float>(Width), std::max(2.0F, 0.1F * Width)),
-            std::optional<float> noise_amplitude = std::nullopt,
-            float noise_frequency = 0.01F,
-            int road_seed = 1337
+            std::uint32_t environment_seed = 1337,
+            EnvironmentGeneratorConfig environment_config = {}
         );
 
         common::ObjectID register_robot(common::Position preferred_spawn);
@@ -91,11 +90,15 @@ class Playground {
 
         static constexpr std::size_t cell_count =
             static_cast<std::size_t>(Width) * static_cast<std::size_t>(Height);
+        static constexpr float default_road_width =
+            std::min(static_cast<float>(Width), std::max(2.0F, 0.1F * Width));
         std::chrono::seconds trail_lifetime_;
         std::array<Cell, cell_count> world_{};
         std::size_t bottom_row_ = 0;
-        RoadGenerator road_generator_;
-        std::int64_t next_global_y_ = 0;
+        RoadGenerator road_generator_{
+            Width, default_road_width, std::min((Width - default_road_width) / 2.0F, 50.0F), 0.01F, 1337
+        };
+        std::int64_t next_global_y_ = Height;
 
         std::unordered_map<common::ObjectID, common::Position> robot_positions_;
         common::ObjectID last_object_id_ = 0;
