@@ -57,7 +57,7 @@ class EnvironmentGenerator {
         std::vector<common::Position> transform_object(
             std::span<const common::Position> local_cells, common::Position center
         ) const;
-        bool validate_object(std::span<const common::Position> cells) const;
+        bool validate_object(std::span<const common::Position> world_cells) const;
         // Returns the minimum distance under the in-bounds cells, or INT_MAX if none remain.
         // The distance field must contain one entry per map cell.
         int evaluate_placement(

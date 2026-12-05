@@ -197,6 +197,11 @@ std::vector<common::Position> EnvironmentGenerator::transform_object(
     return world_cells;
 }
 
+bool EnvironmentGenerator::validate_object(std::span<const common::Position> world_cells) const {
+    const int minimum_distance = std::max(1, config_.min_object_spacing);
+    return !world_cells.empty() && evaluate_placement(world_cells, {0, 0}) >= minimum_distance;
+}
+
 int EnvironmentGenerator::evaluate_placement(
     std::span<const common::Position> local_cells, common::Position center
 ) const {
@@ -216,7 +221,6 @@ std::optional<std::vector<common::Position>> EnvironmentGenerator::find_best_pla
         return std::nullopt;
     }
 
-    const int minimum_distance = std::max(1, config_.min_object_spacing);
     for (int attempt = 0; attempt < config_.max_placement_attempts_per_polygon; ++attempt) {
         const auto centers = sample_positions();
         if (centers.empty()) {
@@ -225,12 +229,8 @@ std::optional<std::vector<common::Position>> EnvironmentGenerator::find_best_pla
         const auto best_center = std::ranges::max_element(centers, {}, [this](common::Position center) {
             return distance_at(center);
         });
-        if (evaluate_placement(local_cells, *best_center) < minimum_distance) {
-            continue;
-        }
-
         auto world_cells = transform_object(local_cells, *best_center);
-        if (!world_cells.empty()) {
+        if (validate_object(world_cells)) {
             return world_cells;
         }
     }

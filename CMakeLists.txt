@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 
 project(moving_robot LANGUAGES C CXX)
 
-set(MOVING_ROBOT_PLAYGROUND_WIDTH 250 CACHE STRING "Playground width in cells")
-set(MOVING_ROBOT_PLAYGROUND_HEIGHT 500 CACHE STRING "Playground height in cells")
+set(MOVING_ROBOT_PLAYGROUND_WIDTH 100 CACHE STRING "Playground width in cells")
+set(MOVING_ROBOT_PLAYGROUND_HEIGHT 100 CACHE STRING "Playground height in cells")
 if(NOT MOVING_ROBOT_PLAYGROUND_WIDTH MATCHES "^[1-9][0-9]*$" OR
    NOT MOVING_ROBOT_PLAYGROUND_HEIGHT MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "Playground width and height must be positive integers")
