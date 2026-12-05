@@ -92,19 +92,25 @@ namespace {
                 tick_timer_ = create_wall_timer(
                     std::chrono::milliseconds{20},
                     std::bind(&PlaygroundNode::next_tick, this));
-                grid_scroll_timer_ = create_wall_timer(
-                    std::chrono::milliseconds{1000},
-                    std::bind(&PlaygroundNode::move_grid, this));
-                robot_markers_timer_ = create_wall_timer(
+                // Automatic scrolling is disabled for the static environment.
+                // grid_scroll_timer_ = create_wall_timer(
+                //     std::chrono::milliseconds{1000},
+                //     std::bind(&PlaygroundNode::move_grid, this));
+                robot_poses_timer_ = create_wall_timer(
                     std::chrono::milliseconds{250},
-                    std::bind(&PlaygroundNode::publish_robot_markers, this));
+                    std::bind(&PlaygroundNode::publish_robot_poses_and_markers, this));
             }
 
         private:
+            struct RobotPoseSnapshot {
+                std::vector<TransformStamped> transforms;
+                MarkerArray markers;
+            };
+
             float read_map_resolution() {
                 rcl_interfaces::msg::ParameterDescriptor descriptor;
                 descriptor.read_only = true;
-                const double meters_per_cell = declare_parameter<double>("meters_per_cell", 1.0, descriptor);
+                const double meters_per_cell = declare_parameter<double>("meters_per_cell", 0.2, descriptor);
                 if (!std::isfinite(meters_per_cell) || meters_per_cell <= 0.0 ||
                     meters_per_cell > std::numeric_limits<float>::max()) {
                     throw std::invalid_argument("meters_per_cell must be a finite, positive map resolution");
@@ -122,17 +128,17 @@ namespace {
                 }
             }
 
-            void move_grid() {
-                const std::vector<ObjectID> failed_robots = playground_.move_grid();
-                if (!failed_robots.empty()) {
-                    for (const ObjectID robot_id: failed_robots) {
-                        DeleteRobot message;
-                        message.robot_id = robot_id;
-                        round_ended_publisher_->publish(message);
-                    }
-                }
-                publish_grid();
-            }
+            // void move_grid() {
+            //     const std::vector<ObjectID> failed_robots = playground_.move_grid();
+            //     if (!failed_robots.empty()) {
+            //         for (const ObjectID robot_id: failed_robots) {
+            //             DeleteRobot message;
+            //             message.robot_id = robot_id;
+            //             round_ended_publisher_->publish(message);
+            //         }
+            //     }
+            //     publish_grid();
+            // }
 
             void handle_delete(DeleteRobot::ConstSharedPtr message) {
                 if (playground_.remove_robot(message->robot_id)) {
@@ -171,8 +177,7 @@ namespace {
                 const auto width = static_cast<std::size_t>(snapshot.width);
                 const auto height = static_cast<std::size_t>(snapshot.height);
 
-                std::vector<TransformStamped> robot_transforms;
-                auto robot_markers = std::make_shared<MarkerArray>();
+                auto robot_poses = std::make_shared<RobotPoseSnapshot>();
 
                 for (std::size_t y = 0; y < height; ++y) {
                     const std::size_t row = y * width;
@@ -183,26 +188,23 @@ namespace {
                         if (cell.occupant_type == ObjectType::Robot && cell.occupant) {
                             const ObjectID robot_id = *cell.occupant;
                             const std::string prefix = robot_frame_prefix(robot_id);
-                            auto& transform = robot_transforms.emplace_back();
+                            auto& transform = robot_poses->transforms.emplace_back();
                             transform.header = message.header;
                             transform.child_frame_id = prefix + "/base_link";
                             transform.transform.translation.x = (x + 0.5) * map_resolution_;
                             transform.transform.translation.y = (y + 0.5) * map_resolution_;
                             transform.transform.rotation.w = 1.0;
-                            append_robot_markers(*robot_markers, robot_id, prefix, transform);
+                            append_robot_markers(robot_poses->markers, robot_id, prefix, transform);
                         }
                     }
                 }
                 occupancy_grid_publisher_->publish(message);
-                if (!robot_transforms.empty()) {
-                    transform_broadcaster_.sendTransform(robot_transforms);
-                }
-                MarkerArray::ConstSharedPtr next_markers = std::move(robot_markers);
+                std::shared_ptr<const RobotPoseSnapshot> next_poses = std::move(robot_poses);
                 {
-                    const std::lock_guard<std::mutex> lock(robot_markers_mutex_);
-                    robot_markers_.swap(next_markers);
+                    const std::lock_guard<std::mutex> lock(robot_poses_mutex_);
+                    robot_poses_.swap(next_poses);
                 }
-                publish_robot_markers();
+                publish_robot_poses_and_markers();
             }
 
             void append_robot_markers(
@@ -239,13 +241,17 @@ namespace {
                 robot_markers.markers.push_back(std::move(label));
             }
 
-            void publish_robot_markers() {
-                MarkerArray::ConstSharedPtr markers;
+            void publish_robot_poses_and_markers() {
+                std::shared_ptr<const RobotPoseSnapshot> poses;
                 {
-                    const std::lock_guard<std::mutex> lock(robot_markers_mutex_);
-                    markers = robot_markers_;
+                    const std::lock_guard<std::mutex> lock(robot_poses_mutex_);
+                    poses = robot_poses_;
                 }
-                robot_markers_publisher_->publish(*markers);
+                // Late LiDAR listeners need the pose at the cached map's timestamp.
+                if (!poses->transforms.empty()) {
+                    transform_broadcaster_.sendTransform(poses->transforms);
+                }
+                robot_markers_publisher_->publish(poses->markers);
             }
 
             static std::string robot_frame_prefix(ObjectID id) {
@@ -285,8 +291,8 @@ namespace {
 
             Playground<Width, Height> playground_{trail_lifetime_seconds};
             const float map_resolution_;
-            std::mutex robot_markers_mutex_;
-            MarkerArray::ConstSharedPtr robot_markers_ = std::make_shared<const MarkerArray>();
+            std::mutex robot_poses_mutex_;
+            std::shared_ptr<const RobotPoseSnapshot> robot_poses_ = std::make_shared<const RobotPoseSnapshot>();
             tf2_ros::TransformBroadcaster transform_broadcaster_;
             tf2_ros::StaticTransformBroadcaster static_transform_broadcaster_;
             rclcpp::Service<RegisterRobot>::SharedPtr register_service_;
@@ -297,11 +303,12 @@ namespace {
             rclcpp::Publisher<MarkerArray>::SharedPtr robot_markers_publisher_;
             rclcpp::TimerBase::SharedPtr tick_timer_;
             rclcpp::Publisher<DeleteRobot>::SharedPtr round_ended_publisher_;
-            rclcpp::TimerBase::SharedPtr grid_scroll_timer_;
-            rclcpp::TimerBase::SharedPtr robot_markers_timer_;
+            // rclcpp::TimerBase::SharedPtr grid_scroll_timer_;
+            rclcpp::TimerBase::SharedPtr robot_poses_timer_;
     };
 
-    using ConfiguredPlaygroundNode = PlaygroundNode<100, 100>;
+    using ConfiguredPlaygroundNode =
+        PlaygroundNode<MOVING_ROBOT_PLAYGROUND_WIDTH, MOVING_ROBOT_PLAYGROUND_HEIGHT>;
 }
 
 }  // namespace moving_robot::simulation

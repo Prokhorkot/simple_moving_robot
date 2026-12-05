@@ -15,13 +15,11 @@ using common::Position;
 
 template <int Width, int Height>
 Playground<Width, Height>::Playground(
-        int trail_lifetime_seconds, float road_width, std::optional<float> noise_amplitude,
-        float noise_frequency, int road_seed
-): trail_lifetime_{trail_lifetime_seconds},
-   road_generator_{Width, road_width, noise_amplitude.value_or(std::min((Width - road_width) / 2.0F, 50.0F)),
-       noise_frequency, road_seed} {
-    for (int y = 0; y < Height; ++y) {
-        insert_new_row(y);
+    int trail_lifetime_seconds, std::uint32_t environment_seed, EnvironmentGeneratorConfig environment_config
+) : trail_lifetime_{trail_lifetime_seconds} {
+    EnvironmentGenerator generator{Width, Height, environment_seed, environment_config};
+    for (const Position cell : generator.generate()) {
+        world_[index(cell.x, cell.y)].occupant = terrain_id;
     }
 }
 

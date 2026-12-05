@@ -12,9 +12,9 @@ struct ObsticleSnapshot;
 namespace moving_robot::sensors {
 
 struct LidarConfig {
-    int ray_count = 180;
-    int range_cells = 20;
-    int worker_count = 6;
+    int ray_count = 720;
+    int range_cells = 100;
+    int worker_count = 2;
 };
 
 class Lidar {

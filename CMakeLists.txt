@@ -49,7 +49,10 @@ add_library(common_model STATIC src/common/position.cpp)
 target_include_directories(common_model PUBLIC include)
 target_compile_features(common_model PUBLIC cxx_std_20)
 
-add_library(playground_model STATIC src/simulation/trail.cpp)
+add_library(playground_model STATIC
+    src/simulation/environment_generator.cpp
+    src/simulation/trail.cpp
+)
 target_link_libraries(playground_model PUBLIC common_model Threads::Threads)
 target_compile_definitions(playground_model PUBLIC
     MOVING_ROBOT_PLAYGROUND_WIDTH=${MOVING_ROBOT_PLAYGROUND_WIDTH}
@@ -117,9 +120,9 @@ if(BUILD_TESTING)
     target_link_libraries(road_generator_test PRIVATE road_generator_model)
     add_test(NAME road_generator_test COMMAND road_generator_test)
 
-    add_executable(playground_road_test tests/playground_road_test.cpp)
-    target_link_libraries(playground_road_test PRIVATE playground_model)
-    add_test(NAME playground_road_test COMMAND playground_road_test)
+    add_executable(playground_environment_test tests/playground_environment_test.cpp)
+    target_link_libraries(playground_environment_test PRIVATE playground_model)
+    add_test(NAME playground_environment_test COMMAND playground_environment_test)
 endif()
 
 ament_package()
