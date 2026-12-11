@@ -118,11 +118,12 @@ Install `ros-lyrical-rviz2` on Lyrical or `ros-humble-rviz2` on Humble if RViz2 
 ros2 run rviz2 rviz2 -d config/default.rviz
 ```
 
-The saved LaserScan display subscribes to `/robot_1/scan`. If the robot terminal shows a different ID, remap the topic when starting RViz2. This example uses robot `7`.
+The saved **LaserScan** display subscribes to `/robot_1/scan`. The **LiDAR Cluster Boxes** display reads `/robot_1/cluster_markers` and draws a cyan bounding box around each cluster. Toggle **LaserScan** off to view the outlines by themselves. If the robot terminal shows a different ID, remap both topics when starting RViz2. This example uses robot `7`.
 
 ```bash
 ros2 run rviz2 rviz2 -d config/default.rviz \
-  --ros-args -r /robot_1/scan:=/robot_7/scan
+  --ros-args -r /robot_1/scan:=/robot_7/scan \
+  -r /robot_1/cluster_markers:=/robot_7/cluster_markers
 ```
 
 The fixed frame is `world`. The **Map** display reads `/playground/occupancy_grid` and shows robots and barriers as occupied cells. It uses **Transient Local** durability to receive the latest map when RViz2 opens. The **Robot Positions** MarkerArray display reads `/playground/robot_markers` and shows a sphere and ID label for each robot. Toggle individual robots under **Namespaces** using `robot_<id>`. The markers use **Reliable** reliability and **Transient Local** durability and expire one second after their last refresh.

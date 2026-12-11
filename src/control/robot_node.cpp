@@ -27,6 +27,7 @@
 #include "moving_robot/sensors/lidar_node.hpp"
 #include "moving_robot/common/position.hpp"
 #include "moving_robot/control/robot.hpp"
+#include "moving_robot/perception/jdc_node.hpp"
 #include "terminal.hpp"
 #include "wake_pipe.hpp"
 
@@ -209,9 +210,10 @@ int main(int argc, char* argv[]) {
         std::shared_ptr<moving_robot::sensors::LidarNode> lidar;
         try {
             const std::int32_t robot_id = node->robot_id();
+            const std::string robot_name = "robot_" + std::to_string(robot_id);
             rclcpp::NodeOptions lidar_options;
             lidar_options.use_global_arguments(false);
-            lidar_options.arguments({"--ros-args", "-r", "__node:=robot_" + std::to_string(robot_id) + "_lidar"});
+            lidar_options.arguments({"--ros-args", "-r", "__node:=" + robot_name + "_lidar"});
             lidar_options.append_parameter_override("robot_id", static_cast<std::int64_t>(robot_id));
 
             constexpr std::array lidar_parameters{"ray_count", "range_cells", "scan_hz", "worker_count"};
@@ -223,10 +225,12 @@ int main(int argc, char* argv[]) {
                 }
             }
             lidar = std::make_shared<moving_robot::sensors::LidarNode>(lidar_options);
+            auto jdc = std::make_shared<moving_robot::perception::JdcNode>("/" + robot_name);
 
             rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{}, 2);
             executor.add_node(node);
             executor.add_node(lidar);
+            executor.add_node(jdc);
 
             moving_robot::control::Terminal terminal;
             timeout(0);
