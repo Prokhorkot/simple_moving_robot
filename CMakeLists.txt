@@ -72,6 +72,13 @@ target_link_libraries(playground_model PUBLIC road_generator_model)
 add_library(lidar_model STATIC src/sensors/lidar.cpp)
 target_link_libraries(lidar_model PUBLIC common_model PRIVATE OpenMP::OpenMP_CXX)
 
+add_library(jump_distance_clustering_model STATIC
+    src/perception/jump_distance_clustering.cpp
+    src/perception/scan_projection.cpp
+)
+target_include_directories(jump_distance_clustering_model PUBLIC include)
+target_compile_features(jump_distance_clustering_model PUBLIC cxx_std_20)
+
 add_executable(playground_node src/simulation/playground_node.cpp)
 target_link_libraries(playground_node PRIVATE
     playground_model rclcpp::rclcpp "${cpp_typesupport}"
@@ -98,10 +105,16 @@ target_link_libraries(lidar_node_lib
 add_executable(lidar_node src/sensors/lidar_main.cpp)
 target_link_libraries(lidar_node PRIVATE lidar_node_lib)
 
+add_library(jdc_node_lib STATIC src/perception/jdc_node.cpp)
+target_link_libraries(jdc_node_lib PUBLIC
+    jump_distance_clustering_model rclcpp::rclcpp sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
+    visualization_msgs::visualization_msgs__rosidl_typesupport_cpp
+)
+
 add_executable(robot_node src/control/robot_node.cpp src/control/robot.cpp src/control/wake_pipe.cpp)
 target_include_directories(robot_node PRIVATE ${CURSES_INCLUDE_DIRS})
 target_link_libraries(robot_node PRIVATE
-    common_model lidar_node_lib rclcpp::rclcpp "${cpp_typesupport}" Threads::Threads ${CURSES_LIBRARIES}
+    common_model lidar_node_lib jdc_node_lib rclcpp::rclcpp "${cpp_typesupport}" Threads::Threads ${CURSES_LIBRARIES}
 )
 
 add_executable(renderer_node src/visualisation/renderer_node.cpp src/visualisation/renderer.cpp)
@@ -112,6 +125,10 @@ install(TARGETS playground_node robot_node renderer_node lidar_node DESTINATION 
 
 if(BUILD_TESTING)
     enable_testing()
+    add_executable(jump_distance_clustering_test tests/jump_distance_clustering_test.cpp)
+    target_link_libraries(jump_distance_clustering_test PRIVATE jump_distance_clustering_model)
+    add_test(NAME jump_distance_clustering_test COMMAND jump_distance_clustering_test)
+
     add_executable(lidar_dda_test tests/lidar_dda_test.cpp)
     target_link_libraries(lidar_dda_test PRIVATE lidar_model)
     add_test(NAME lidar_dda_test COMMAND lidar_dda_test)
