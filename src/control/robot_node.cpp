@@ -27,7 +27,7 @@
 #include "moving_robot/sensors/lidar_node.hpp"
 #include "moving_robot/common/position.hpp"
 #include "moving_robot/control/robot.hpp"
-#include "moving_robot/perception/jdc_node.hpp"
+#include "moving_robot/perception/jump_distance_clustering/jdc_node.hpp"
 #include "terminal.hpp"
 #include "wake_pipe.hpp"
 

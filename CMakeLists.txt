@@ -73,8 +73,8 @@ add_library(lidar_model STATIC src/sensors/lidar.cpp)
 target_link_libraries(lidar_model PUBLIC common_model PRIVATE OpenMP::OpenMP_CXX)
 
 add_library(jump_distance_clustering_model STATIC
-    src/perception/jump_distance_clustering.cpp
-    src/perception/scan_projection.cpp
+    src/perception/jump_distance_clustering/jump_distance_clustering.cpp
+    src/perception/jump_distance_clustering/scan_projection.cpp
 )
 target_include_directories(jump_distance_clustering_model PUBLIC include)
 target_compile_features(jump_distance_clustering_model PUBLIC cxx_std_20)
@@ -105,7 +105,7 @@ target_link_libraries(lidar_node_lib
 add_executable(lidar_node src/sensors/lidar_main.cpp)
 target_link_libraries(lidar_node PRIVATE lidar_node_lib)
 
-add_library(jdc_node_lib STATIC src/perception/jdc_node.cpp)
+add_library(jdc_node_lib STATIC src/perception/jump_distance_clustering/jdc_node.cpp)
 target_link_libraries(jdc_node_lib PUBLIC
     jump_distance_clustering_model rclcpp::rclcpp sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
     visualization_msgs::visualization_msgs__rosidl_typesupport_cpp

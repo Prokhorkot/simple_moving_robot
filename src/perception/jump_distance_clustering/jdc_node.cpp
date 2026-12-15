@@ -1,4 +1,4 @@
-#include "moving_robot/perception/jdc_node.hpp"
+#include "moving_robot/perception/jump_distance_clustering/jdc_node.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "geometry_msgs/msg/point.hpp"
-#include "moving_robot/perception/scan_projection.hpp"
+#include "moving_robot/perception/jump_distance_clustering/scan_projection.hpp"
 
 namespace moving_robot::perception {
 

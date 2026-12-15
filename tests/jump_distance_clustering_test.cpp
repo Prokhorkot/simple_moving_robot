@@ -1,5 +1,5 @@
-#include "moving_robot/perception/jump_distance_clustering.hpp"
-#include "moving_robot/perception/scan_projection.hpp"
+#include "moving_robot/perception/jump_distance_clustering/jump_distance_clustering.hpp"
+#include "moving_robot/perception/jump_distance_clustering/scan_projection.hpp"
 
 #include <array>
 #include <cmath>

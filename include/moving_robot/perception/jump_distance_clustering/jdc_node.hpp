@@ -4,7 +4,7 @@
 #include <span>
 #include <string>
 
-#include "moving_robot/perception/jump_distance_clustering.hpp"
+#include "moving_robot/perception/jump_distance_clustering/jump_distance_clustering.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
