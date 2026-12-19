@@ -5,12 +5,9 @@
 #include <span>
 #include <vector>
 
-namespace moving_robot::perception {
+#include "moving_robot/perception/point_2d.hpp"
 
-struct Point2D {
-    double x;
-    double y;
-};
+namespace moving_robot::perception {
 
 class JumpDistanceClustering {
     public:

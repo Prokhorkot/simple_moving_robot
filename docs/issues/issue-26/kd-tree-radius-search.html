@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KD-tree radius search</title>
+    <script defer src="kd-tree-radius-search.js"></script>
+    <style>
+        :root {
+            color-scheme: dark;
+            --page: #101725;
+            --panel: #172131;
+            --plot: #111a29;
+            --border: #35465c;
+            --text: #f0f5ff;
+            --muted: #a9bad0;
+            --query: #77dcff;
+            --active: #ffcd78;
+            --hit: #88e4b7;
+            --pruned: #d7a1ee;
+            --x-split: #80a7ff;
+            --y-split: #e4a6bd;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--page);
+            color: var(--text);
+            font: 1rem/1.5 system-ui, sans-serif;
+        }
+        main { width: min(100% - 2rem, 72rem); margin: 2rem auto; }
+        h1, h2, p { margin: 0; }
+        h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.15; }
+        h2 { font-size: 1.15rem; }
+        header p, .muted { color: var(--muted); }
+        header p { margin: .55rem 0 1.25rem; }
+        code, output, .step-count { font-family: ui-monospace, monospace; }
+        .controls, .buttons, .legend {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .75rem 1rem;
+        }
+        .controls { margin-bottom: 1rem; }
+        .controls label { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+        input[type="range"] { width: min(10rem, 45vw); accent-color: var(--query); }
+        input[type="checkbox"] { accent-color: var(--query); }
+        select, button {
+            min-height: 2.6rem;
+            border: 1px solid var(--border);
+            border-radius: .4rem;
+            background: var(--panel);
+            color: var(--text);
+            font: inherit;
+        }
+        select { padding: .35rem; max-width: 100%; }
+        button { padding: .4rem .8rem; }
+        button:disabled { opacity: .48; }
+        button:not(:disabled):hover { border-color: var(--query); }
+        #next { background: var(--query); color: var(--page); font-weight: 650; }
+        :focus-visible { outline: 2px solid var(--query); outline-offset: 3px; }
+        .layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+            gap: 1rem;
+            align-items: start;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            aspect-ratio: 1.22;
+            background: var(--plot);
+            border: 1px solid var(--border);
+            border-radius: .6rem;
+        }
+        .legend { margin-top: .65rem; font-size: .88rem; color: var(--muted); }
+        .legend span { display: inline-flex; align-items: center; gap: .38rem; }
+        .legend i { width: .9rem; height: .65rem; border: 2px solid currentColor; }
+        .legend .circle { border-radius: 50%; width: .7rem; height: .7rem; }
+        .legend .line { height: 0; border: 0; border-top: 2px dashed currentColor; }
+        .query { color: var(--query); }
+        .active { color: var(--active); }
+        .hit { color: var(--hit); background: var(--hit); }
+        .legend i.pruned { color: var(--pruned); border-style: dashed; }
+        .x-split { color: var(--x-split); }
+        .y-split { color: var(--y-split); }
+        aside { padding: 1rem; background: var(--panel); border: 1px solid var(--border); border-radius: .6rem; }
+        aside h2 { margin: .5rem 0; }
+        aside p + p { margin-top: .6rem; }
+        hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
+        dl { display: grid; grid-template-columns: 1fr auto; gap: .3rem .6rem; margin: .7rem 0; }
+        dd { margin: 0; font-variant-numeric: tabular-nums; }
+        .buttons { margin-top: 1rem; }
+        #result { color: var(--hit); overflow-wrap: anywhere; }
+        @media (max-width: 49rem) { .layout { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>KD-tree radius search</h1>
+        <p>Follow <code>find_neighbours()</code> as it checks subtree bounds and tests points against the query circle.</p>
+    </header>
+    <div class="controls">
+        <label for="query">Query point <select id="query"></select></label>
+        <label for="radius">Radius <input id="radius" type="range" min="0.5" max="14" step="0.5" value="5">
+            <output id="radius-value" for="radius">5.0</output></label>
+        <label><input id="splits" type="checkbox" checked> Show split lines</label>
+    </div>
+    <div class="layout">
+        <section aria-label="Spatial search">
+            <canvas id="space" role="img" aria-label="Point cloud with KD-tree split lines, query circle, and subtree bounds">
+                Use the search step description for the current subtree and distance checks.
+            </canvas>
+            <div class="legend" aria-label="Plot legend">
+                <span><i class="line x-split"></i>x split</span>
+                <span><i class="line y-split"></i>y split</span>
+                <span><i class="circle query"></i>Query circle</span>
+                <span><i class="active"></i>Active bounds</span>
+                <span><i class="pruned"></i>Pruned bounds</span>
+                <span><i class="circle hit"></i>Accepted point</span>
+            </div>
+        </section>
+        <aside aria-label="Search trace">
+            <p id="step-count" class="step-count muted"></p>
+            <div id="step-description" aria-live="polite">
+                <h2 id="decision"></h2>
+                <p id="detail"></p>
+            </div>
+            <div class="buttons">
+                <button id="back" type="button">Back</button>
+                <button id="next" type="button">Next</button>
+                <button id="play" type="button">Play</button>
+            </div>
+            <hr>
+            <dl>
+                <dt>Boxes checked</dt><dd id="boxes"></dd>
+                <dt>Points tested</dt><dd id="tested"></dd>
+                <dt>Points skipped by pruning</dt><dd id="skipped"></dd>
+            </dl>
+            <p id="result-label" class="muted"></p>
+            <p><code id="result"></code></p>
+        </aside>
+    </div>
+</main>
+</body>
+</html>
