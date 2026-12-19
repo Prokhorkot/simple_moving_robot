@@ -27,7 +27,7 @@
 #include "moving_robot/sensors/lidar_node.hpp"
 #include "moving_robot/common/position.hpp"
 #include "moving_robot/control/robot.hpp"
-#include "moving_robot/perception/jump_distance_clustering/jdc_node.hpp"
+#include "moving_robot/perception/clustering_node.hpp"
 #include "terminal.hpp"
 #include "wake_pipe.hpp"
 
@@ -225,12 +225,12 @@ int main(int argc, char* argv[]) {
                 }
             }
             lidar = std::make_shared<moving_robot::sensors::LidarNode>(lidar_options);
-            auto jdc = std::make_shared<moving_robot::perception::JdcNode>("/" + robot_name);
+            auto clustering = std::make_shared<moving_robot::perception::ClusteringNode>("/" + robot_name);
 
             rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{}, 2);
             executor.add_node(node);
             executor.add_node(lidar);
-            executor.add_node(jdc);
+            executor.add_node(clustering);
 
             moving_robot::control::Terminal terminal;
             timeout(0);

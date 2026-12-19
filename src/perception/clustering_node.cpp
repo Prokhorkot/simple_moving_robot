@@ -1,12 +1,12 @@
-#include "moving_robot/perception/jump_distance_clustering/jdc_node.hpp"
+#include "moving_robot/perception/clustering_node.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <numbers>
 #include <utility>
+#include <vector>
 
 #include "geometry_msgs/msg/point.hpp"
 #include "moving_robot/perception/jump_distance_clustering/scan_projection.hpp"
@@ -16,7 +16,7 @@ namespace moving_robot::perception {
 namespace {
     using Marker = visualization_msgs::msg::Marker;
 
-    constexpr char marker_namespace[] = "jdc_clusters";
+    constexpr char marker_namespace[] = "euclidean_clusters";
     constexpr double box_line_width_m = 0.04;
     constexpr double collapsed_extent_half_width_m = 0.04;
 
@@ -54,34 +54,39 @@ namespace {
     }
 }
 
-JdcNode::JdcNode(const std::string& robot_namespace)
-    : rclcpp::Node("jdc", robot_namespace, rclcpp::NodeOptions{}.use_global_arguments(false)) {
+ClusteringNode::ClusteringNode(const std::string& robot_namespace)
+    : rclcpp::Node("clustering", robot_namespace, rclcpp::NodeOptions{}.use_global_arguments(false)) {
     cluster_markers_publisher_ = create_publisher<MarkerArray>("cluster_markers", rclcpp::QoS(1).reliable());
     scan_subscription_ = create_subscription<LaserScan>(
-        "scan", rclcpp::SensorDataQoS(), std::bind(&JdcNode::handle_scan, this, std::placeholders::_1));
+        "scan", rclcpp::SensorDataQoS(), std::bind(&ClusteringNode::handle_scan, this, std::placeholders::_1));
 }
 
-void JdcNode::handle_scan(LaserScan::ConstSharedPtr scan) {
-    const double angle_increment_rad = scan->angle_increment;
+void ClusteringNode::handle_scan(LaserScan::ConstSharedPtr scan) {
+    const double delta_theta = scan->angle_increment;
     if (!std::isfinite(scan->angle_min) || !std::isfinite(scan->angle_max) ||
-        !std::isfinite(angle_increment_rad) || angle_increment_rad == 0.0 ||
+        !std::isfinite(delta_theta) || delta_theta == 0.0 ||
         !std::isfinite(scan->range_min) || !std::isfinite(scan->range_max) || scan->range_min > scan->range_max) {
         return;
     }
 
-    constexpr double full_turn_tolerance_rad = 0.0001;
-    const double angular_coverage_rad = static_cast<double>(scan->ranges.size()) * std::abs(angle_increment_rad);
-    const bool full_turn = std::abs(angular_coverage_rad - 2.0 * std::numbers::pi) <= full_turn_tolerance_rad;
-    const auto beams = project_scan(scan->ranges, scan->angle_min, angle_increment_rad, scan->range_min, scan->range_max);
+    const auto beams = project_scan(scan->ranges, scan->angle_min, delta_theta, scan->range_min, scan->range_max);
+    std::vector<Point2D> points;
+    points.reserve(beams.size());
+    for (const auto& beam : beams) {
+        if (beam) {
+            points.push_back(*beam);
+        }
+    }
 
-    constexpr std::size_t min_cluster_size = 2;
-    const JumpDistanceClustering jdc(min_cluster_size, angle_increment_rad, full_turn);
-    const auto clusters = jdc.cluster(beams);
+    constexpr double cluster_tolerance_m = 0.20;
+    constexpr std::size_t minimum_size = 2;
+    const EuclideanClustering clustering(cluster_tolerance_m, minimum_size, delta_theta);
+    const auto clusters = clustering.cluster(points);
     RCLCPP_DEBUG(get_logger(), "Scan produced %zu clusters", clusters.size());
     publish_clusters(*scan, clusters);
 }
 
-void JdcNode::publish_clusters(const LaserScan& scan, std::span<const JumpDistanceClustering::Cluster> clusters) {
+void ClusteringNode::publish_clusters(const LaserScan& scan, std::span<const EuclideanClustering::Cluster> clusters) {
     MarkerArray markers;
     markers.markers.reserve(std::max(clusters.size(), previous_cluster_count_));
 

@@ -4,7 +4,7 @@
 #include <span>
 #include <vector>
 
-#include "moving_robot/perception/jump_distance_clustering/jump_distance_clustering.hpp"
+#include "moving_robot/perception/point_2d.hpp"
 
 namespace moving_robot::perception {
 

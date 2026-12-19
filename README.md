@@ -118,7 +118,7 @@ Install `ros-lyrical-rviz2` on Lyrical or `ros-humble-rviz2` on Humble if RViz2 
 ros2 run rviz2 rviz2 -d config/default.rviz
 ```
 
-The saved **LaserScan** display subscribes to `/robot_1/scan`. The **LiDAR Cluster Boxes** display reads `/robot_1/cluster_markers` and draws a cyan bounding box around each cluster. Toggle **LaserScan** off to view the outlines by themselves. If the robot terminal shows a different ID, remap both topics when starting RViz2. This example uses robot `7`.
+The saved **LaserScan** display subscribes to `/robot_1/scan`. The **LiDAR Cluster Boxes** display reads `/robot_1/cluster_markers` and draws a cyan bounding box around each Euclidean cluster. Clustering uses the scan's angular increment to increase the distance tolerance for farther returns. Toggle **LaserScan** off to view the outlines by themselves. If the robot terminal shows a different ID, remap both topics when starting RViz2. This example uses robot `7`.
 
 ```bash
 ros2 run rviz2 rviz2 -d config/default.rviz \

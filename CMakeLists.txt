@@ -72,12 +72,25 @@ target_link_libraries(playground_model PUBLIC road_generator_model)
 add_library(lidar_model STATIC src/sensors/lidar.cpp)
 target_link_libraries(lidar_model PUBLIC common_model PRIVATE OpenMP::OpenMP_CXX)
 
-add_library(jump_distance_clustering_model STATIC
-    src/perception/jump_distance_clustering/jump_distance_clustering.cpp
-    src/perception/jump_distance_clustering/scan_projection.cpp
-)
+add_library(scan_projection_model STATIC src/perception/jump_distance_clustering/scan_projection.cpp)
+target_include_directories(scan_projection_model PUBLIC include)
+target_compile_features(scan_projection_model PUBLIC cxx_std_20)
+
+add_library(jump_distance_clustering_model STATIC src/perception/jump_distance_clustering/jump_distance_clustering.cpp)
 target_include_directories(jump_distance_clustering_model PUBLIC include)
 target_compile_features(jump_distance_clustering_model PUBLIC cxx_std_20)
+
+add_library(neighbours_algorithms STATIC
+    src/perception/neighbours_algorithms/brute_force_neighbour_search.cpp
+    src/perception/neighbours_algorithms/kd_tree_neighbour_search.cpp
+)
+target_include_directories(neighbours_algorithms PUBLIC include)
+target_compile_features(neighbours_algorithms PUBLIC cxx_std_20)
+
+add_library(euclidean_clustering_model STATIC src/perception/euclidean_clustering/euclidean_clustering.cpp)
+target_include_directories(euclidean_clustering_model PUBLIC include)
+target_compile_features(euclidean_clustering_model PUBLIC cxx_std_20)
+target_link_libraries(euclidean_clustering_model PRIVATE neighbours_algorithms)
 
 add_executable(playground_node src/simulation/playground_node.cpp)
 target_link_libraries(playground_node PRIVATE
@@ -105,16 +118,19 @@ target_link_libraries(lidar_node_lib
 add_executable(lidar_node src/sensors/lidar_main.cpp)
 target_link_libraries(lidar_node PRIVATE lidar_node_lib)
 
-add_library(jdc_node_lib STATIC src/perception/jump_distance_clustering/jdc_node.cpp)
-target_link_libraries(jdc_node_lib PUBLIC
-    jump_distance_clustering_model rclcpp::rclcpp sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
-    visualization_msgs::visualization_msgs__rosidl_typesupport_cpp
+add_library(clustering_node_lib STATIC src/perception/clustering_node.cpp)
+target_link_libraries(clustering_node_lib
+    PUBLIC
+        euclidean_clustering_model rclcpp::rclcpp sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
+        visualization_msgs::visualization_msgs__rosidl_typesupport_cpp
+    PRIVATE
+        scan_projection_model
 )
 
 add_executable(robot_node src/control/robot_node.cpp src/control/robot.cpp src/control/wake_pipe.cpp)
 target_include_directories(robot_node PRIVATE ${CURSES_INCLUDE_DIRS})
 target_link_libraries(robot_node PRIVATE
-    common_model lidar_node_lib jdc_node_lib rclcpp::rclcpp "${cpp_typesupport}" Threads::Threads ${CURSES_LIBRARIES}
+    common_model lidar_node_lib clustering_node_lib rclcpp::rclcpp "${cpp_typesupport}" Threads::Threads ${CURSES_LIBRARIES}
 )
 
 add_executable(renderer_node src/visualisation/renderer_node.cpp src/visualisation/renderer.cpp)
@@ -126,8 +142,16 @@ install(TARGETS playground_node robot_node renderer_node lidar_node DESTINATION 
 if(BUILD_TESTING)
     enable_testing()
     add_executable(jump_distance_clustering_test tests/jump_distance_clustering_test.cpp)
-    target_link_libraries(jump_distance_clustering_test PRIVATE jump_distance_clustering_model)
+    target_link_libraries(jump_distance_clustering_test PRIVATE jump_distance_clustering_model scan_projection_model)
     add_test(NAME jump_distance_clustering_test COMMAND jump_distance_clustering_test)
+
+    add_executable(euclidean_clustering_test tests/euclidean_clustering_test.cpp)
+    target_link_libraries(euclidean_clustering_test PRIVATE euclidean_clustering_model)
+    add_test(NAME euclidean_clustering_test COMMAND euclidean_clustering_test)
+
+    add_executable(neighbours_algorithms_test tests/neighbours_algorithms_test.cpp)
+    target_link_libraries(neighbours_algorithms_test PRIVATE neighbours_algorithms)
+    add_test(NAME neighbours_algorithms_test COMMAND neighbours_algorithms_test)
 
     add_executable(lidar_dda_test tests/lidar_dda_test.cpp)
     target_link_libraries(lidar_dda_test PRIVATE lidar_model)
