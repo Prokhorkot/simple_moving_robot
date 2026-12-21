@@ -176,6 +176,52 @@ The playground's `meters_per_cell` startup parameter sets the resolution for bot
 
 See [the design notes](docs/design.md) for coordinate conventions, terrain generation, and scan behavior.
 
+## Offline LiDAR benchmarks
+
+Build directly from the repository root with CMake, a C++20 compiler, OpenMP and Google Benchmark (tested with 1.9.4). The standalone build runs without ROS. For a ROS package build, opt in with `-DBUILD_BENCHMARKS=ON`.
+
+```bash
+cmake -S benchmarks -B build/benchmarks -DCMAKE_BUILD_TYPE=Release
+cmake --build build/benchmarks -j2
+bench=build/benchmarks/neighbour_search_benchmark
+"$bench" --export-scans > build/benchmarks/scans.csv
+"$bench" --benchmark_filter='^180/[0-9]+/adaptive/' \
+  --benchmark_min_warmup_time=0.01 --benchmark_min_time=0.05s \
+  --benchmark_repetitions=10 --benchmark_out_format=json \
+  --benchmark_out=build/benchmarks/results.json
+python3 benchmarks/plot.py build/benchmarks/results.json
+```
+
+The example measures the default resolution. Remove the filter for the full sweep. Matplotlib writes plots next to the JSON file. Keep raw repetitions for plotting. Benchmark names follow `rays/pose/radius/stage/backend`. Radius is adaptive or fixed at 10, 20, 50, 100 or 200 cm. Preparation and full clustering run once per backend and pose at each resolution under the adaptive label.
+
+Each run regenerates the same ten poses on a 100 × 100 grid (seed 1337, default terrain, 1 m cells, 20 m range, one DDA worker). The optional CSV export records the poses and all beams including misses. Map generation, scanning, projection and neighbour agreement checks are outside timing. The dataset uses 90, 180, 360, 720, 1080, 1440, 2880 and 5760 rays per pose.
+
+One iteration processes one scan. Query time per point divides the prepared search batch time by the valid point count. Total search includes rebuilding the index and querying every point with precomputed radii. Full clustering also computes radii and constructs components. Speedup divides median brute force CPU time by median KD-tree CPU time for the same scan. Values above one favour KD-tree.
+
+### Full sweep
+
+On a cloud Intel Xeon Platinum 8573C (GCC 14.2, Release, Google Benchmark 1.9.4), the adaptive search including preparation favoured KD-tree in 78 of 80 scans. At 180 rays the median paired speedup was 2.40× for search and 2.72× for clustering. The median favoured KD-tree even at 90 rays, so this sweep cannot locate a lower crossover. At a fixed 2 m radius results varied by pose and often approached parity. Short sampling windows and cloud CPU variability limit precision.
+
+| Rays | Step (degrees) | Adaptive search speedup | Clustering speedup |
+|---:|---:|---:|---:|
+| 90 | 4 | 2.03× | 2.10× |
+| 180 | 2 | 2.40× | 2.72× |
+| 360 | 1 | 2.38× | 1.92× |
+| 720 | 0.5 | 3.42× | 2.43× |
+| 1080 | 0.33333 | 3.51× | 3.62× |
+| 1440 | 0.25 | 3.44× | 4.26× |
+| 2880 | 0.125 | 3.92× | 4.53× |
+| 5760 | 0.0625 | 5.36× | 4.48× |
+
+Reproduce the [full summary](docs/benchmarks/sweep.csv) with the same executable as above.
+
+```bash
+"$bench" --benchmark_min_time=0.001s --benchmark_min_warmup_time=0.0001 \
+  --benchmark_repetitions=10 --benchmark_out_format=json --benchmark_out=build/benchmarks/all.json
+python3 benchmarks/summarize.py build/benchmarks/all.json
+python3 benchmarks/plot.py build/benchmarks/all.json
+```
+
 ## License
 
 [Apache License 2.0](LICENSE).

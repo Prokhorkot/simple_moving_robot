@@ -166,4 +166,9 @@ if(BUILD_TESTING)
     add_test(NAME playground_environment_test COMMAND playground_environment_test)
 endif()
 
+option(BUILD_BENCHMARKS "Build offline LiDAR benchmarks" OFF)
+if(BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
+endif()
+
 ament_package()

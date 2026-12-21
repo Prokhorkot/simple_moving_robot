@@ -24,6 +24,8 @@ class EuclideanClustering {
             double alpha = 1.5
         );
 
+        double search_radius(const Point2D& point) const;
+
         // Points are in meters relative to the sensor. Skip non-finite points and return components in BFS order.
         std::vector<Cluster> cluster(std::span<const Point2D> points) const;
         std::vector<Cluster> cluster(std::span<const Point2D> points, SearchBackend backend) const;
