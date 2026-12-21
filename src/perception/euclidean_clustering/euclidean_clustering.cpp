@@ -32,6 +32,16 @@ EuclideanClustering::EuclideanClustering(
     }
 }
 
+double EuclideanClustering::search_radius(const Point2D& point) const {
+    double radius = cluster_tolerance_;
+    if (angular_spacing_scale_ != 0.0 && (point.x != 0.0 || point.y != 0.0)) {
+        const double range = std::hypot(point.x, point.y);
+        const double adaptive_radius = cluster_tolerance_ + angular_spacing_scale_ * range;
+        radius = std::min(adaptive_radius, std::numeric_limits<double>::max());
+    }
+    return radius;
+}
+
 std::vector<EuclideanClustering::Cluster> EuclideanClustering::cluster(std::span<const Point2D> points) const {
     return cluster(points, SearchBackend::kd_tree);
 }
@@ -47,13 +57,7 @@ std::vector<EuclideanClustering::Cluster> EuclideanClustering::cluster(
         }
         eligible_points.push_back(point);
 
-        double radius = cluster_tolerance_;
-        if (angular_spacing_scale_ != 0.0 && (point.x != 0.0 || point.y != 0.0)) {
-            const double range = std::hypot(point.x, point.y);
-            const double adaptive_radius = cluster_tolerance_ + angular_spacing_scale_ * range;
-            radius = std::min(adaptive_radius, std::numeric_limits<double>::max());
-        }
-        search_radii.push_back(radius);
+        search_radii.push_back(search_radius(point));
     }
 
     BruteForceNeighbourSearch brute_force;
