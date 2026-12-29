@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
+
+#include "nearest_neighbour_distance.hpp"
 
 namespace moving_robot::perception {
 
@@ -66,9 +69,7 @@ void KdTreeNeighbourSearch::collect_neighbours(
 
     const std::size_t median = nodes.size() / 2;
     const Node& root = nodes[median];
-    const double dx = std::max({root.lower.x - query.x, 0.0, query.x - root.upper.x});
-    const double dy = std::max({root.lower.y - query.y, 0.0, query.y - root.upper.y});
-    if (std::hypot(dx, dy) > radius) {
+    if (distance_to_bounds<double>(nodes, query) > radius) {
         return;
     }
 
@@ -78,6 +79,60 @@ void KdTreeNeighbourSearch::collect_neighbours(
     }
     collect_neighbours(nodes.first(median), query, radius, neighbours);
     collect_neighbours(nodes.subspan(median + 1), query, radius, neighbours);
+}
+
+std::optional<NearestNeighbour> KdTreeNeighbourSearch::find_nearest_neighbour(const Point2D& query) const {
+    if (nodes_.empty()) {
+        return std::nullopt;
+    }
+
+    std::size_t best_index = 0;
+    long double best_distance = std::numeric_limits<long double>::infinity();
+    search_nearest(nodes_, query, 0.0L, best_index, best_distance);
+    return detail::make_nearest_neighbour(best_index, best_distance);
+}
+
+template<typename Distance>
+Distance KdTreeNeighbourSearch::distance_to_bounds(std::span<const Node> nodes, const Point2D& query) {
+    if (nodes.empty()) {
+        return std::numeric_limits<Distance>::infinity();
+    }
+
+    const Node& root = nodes[nodes.size() / 2];
+    const Distance x = query.x;
+    const Distance y = query.y;
+    const Distance dx = std::max({root.lower.x - x, Distance{0}, x - root.upper.x});
+    const Distance dy = std::max({root.lower.y - y, Distance{0}, y - root.upper.y});
+    return std::hypot(dx, dy);
+}
+
+void KdTreeNeighbourSearch::search_nearest(
+    std::span<const Node> nodes, const Point2D& query, long double lower_bound,
+    std::size_t& best_index, long double& best_distance
+) const {
+    // Equal-distance subtrees can still contain a lower original index.
+    if (nodes.empty() || lower_bound > best_distance) {
+        return;
+    }
+
+    const std::size_t median = nodes.size() / 2;
+    const std::size_t index = nodes[median].point_index;
+    const long double distance = detail::point_distance(points_[index], query);
+    if (distance < best_distance || (distance == best_distance && index < best_index)) {
+        best_index = index;
+        best_distance = distance;
+    }
+
+    auto first = nodes.first(median);
+    auto second = nodes.subspan(median + 1);
+    long double first_bound = distance_to_bounds<long double>(first, query);
+    long double second_bound = distance_to_bounds<long double>(second, query);
+    if (second_bound < first_bound) {
+        std::swap(first, second);
+        std::swap(first_bound, second_bound);
+    }
+    search_nearest(first, query, first_bound, best_index, best_distance);
+    search_nearest(second, query, second_bound, best_index, best_distance);
 }
 
 }  // namespace moving_robot::perception
